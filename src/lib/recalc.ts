@@ -1,69 +1,86 @@
-import { db } from '@/db'
-import { fillups, type Fillup } from '@/db/schema'
-import { eq } from 'drizzle-orm'
-import { calcDerived } from '@/lib/utils'
+import { asc, eq } from 'drizzle-orm'
+import { db } from '../db'
+import { fillups, vehicles } from '../db/schema'
+import { calcDerived } from './utils'
 
-type Db = typeof db
-type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
-export type DbOrTx = Db | Tx
+export type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
 
-type DerivedRow = Pick<Fillup, 'id' | 'dolPerGallon' | 'milesPerGallon' | 'milesTravelled'>
-
-const toStr = (n: number | null) => (n != null ? String(n) : null)
-
-/** Chronological order by odometer, ties broken by date then id. */
-export function sortForDerived<T extends Pick<Fillup, 'id' | 'odometer' | 'date'>>(rows: T[]): T[] {
-  return [...rows].sort((a, b) =>
-    Number(a.odometer) - Number(b.odometer) ||
-    String(a.date).localeCompare(String(b.date)) ||
-    a.id - b.id,
-  )
+export type FillupRow = {
+  id: number
+  date: string
+  odometer: string
+  cost: string
+  gallons: string
+  dolPerGallon: string | null
+  milesPerGallon: string | null
+  milesTravelled: string | null
 }
 
+export type DerivedUpdate = Pick<FillupRow, 'id' | 'dolPerGallon' | 'milesPerGallon' | 'milesTravelled'>
+
+// Round to the column's numeric scale so unchanged rows compare equal to what Postgres returns.
+const toNumeric = (n: number | null, scale: number) => (n == null ? null : String(Number(n.toFixed(scale))))
+const same = (a: string | null, b: string | null) => (a == null || b == null ? a === b : Number(a) === Number(b))
+
 /**
- * Pure: returns the rows whose stored derived values differ from what they
- * should be, given each row's previous fill-up by odometer.
- * The lowest-odometer row keeps its stored milesTravelled (CSV imports use an
- * unstored odometer-only baseline), and its MPG is recomputed from it.
+ * Recompute derived fields for one vehicle's fill-ups, ordered by odometer
+ * (then date, then id). Each row's previous fill-up is the one before it by odometer.
+ * The lowest-odometer row has no previous row, so it keeps its stored milesTravelled
+ * (set from a CSV odometer-only baseline row, which is not stored) and MPG is derived from it.
+ * Returns only rows whose derived values changed.
  */
-export function recomputeDerived(
-  rows: Pick<Fillup, 'id' | 'odometer' | 'date' | 'cost' | 'gallons' | 'dolPerGallon' | 'milesPerGallon' | 'milesTravelled'>[],
-): DerivedRow[] {
-  const updates: DerivedRow[] = []
-  let prevOdo: number | null = null
-  for (const r of sortForDerived(rows)) {
-    const d = calcDerived(prevOdo, Number(r.odometer), Number(r.cost), Number(r.gallons))
-    if (prevOdo == null && r.milesTravelled != null) {
-      const gal = Number(r.gallons)
-      d.milesTravelled = Number(r.milesTravelled)
-      d.milesPerGallon = gal > 0 ? d.milesTravelled / gal : null
+export function recomputeDerived(rows: FillupRow[]): DerivedUpdate[] {
+  const sorted = [...rows].sort((a, b) =>
+    Number(a.odometer) - Number(b.odometer) || a.date.localeCompare(b.date) || a.id - b.id)
+
+  const updates: DerivedUpdate[] = []
+  sorted.forEach((r, i) => {
+    const odo = Number(r.odometer)
+    const gal = Number(r.gallons)
+    // A non-positive baseline can only come from bad input, so treat it as no baseline.
+    const baseline = i === 0 && r.milesTravelled != null && Number(r.milesTravelled) > 0 ? r.milesTravelled : null
+    const prevOdo = i > 0
+      ? Number(sorted[i - 1].odometer)
+      : baseline != null ? odo - Number(baseline) : null
+    const d = calcDerived(prevOdo, odo, Number(r.cost), gal)
+
+    const next: DerivedUpdate = {
+      id: r.id,
+      dolPerGallon:   toNumeric(d.dolPerGallon, 4),
+      milesTravelled: i === 0 ? baseline : toNumeric(d.milesTravelled, 1),
+      milesPerGallon: toNumeric(d.milesPerGallon, 4),
     }
-    const next: DerivedRow = {
-      id:             r.id,
-      dolPerGallon:   toStr(d.dolPerGallon),
-      milesPerGallon: toStr(d.milesPerGallon),
-      milesTravelled: toStr(d.milesTravelled),
-    }
-    const same = (a: string | null, b: string | null) =>
-      a == null || b == null ? a === b : Math.abs(Number(a) - Number(b)) < 1e-3
-    if (
-      !same(r.dolPerGallon, next.dolPerGallon) ||
-      !same(r.milesPerGallon, next.milesPerGallon) ||
-      !same(r.milesTravelled, next.milesTravelled)
-    ) updates.push(next)
-    prevOdo = Number(r.odometer)
-  }
+    if (!same(next.dolPerGallon, r.dolPerGallon) ||
+        !same(next.milesTravelled, r.milesTravelled) ||
+        !same(next.milesPerGallon, r.milesPerGallon)) updates.push(next)
+  })
   return updates
 }
 
-/** Recompute and persist derived values for every fill-up of a vehicle. */
+/** Recalculate and persist derived fields for every fill-up of a vehicle. Call after any insert, import, edit or delete. */
 export async function recalcVehicleFillups(vehicleId: number, tx: DbOrTx = db): Promise<void> {
-  const rows = await tx.select().from(fillups).where(eq(fillups.vehicleId, vehicleId))
+  // Runs in its own transaction (a savepoint when tx is already one) and locks the vehicle row,
+  // so concurrent inserts for the same vehicle recalculate one after another and the last one
+  // sees every committed fill-up.
+  await tx.transaction(async t => {
+    await t.select({ id: vehicles.id }).from(vehicles).where(eq(vehicles.id, vehicleId)).for('no key update')
+    await recalcLocked(vehicleId, t)
+  })
+}
+
+async function recalcLocked(vehicleId: number, tx: DbOrTx): Promise<void> {
+  const rows = await tx
+    .select({
+      id: fillups.id, date: fillups.date, odometer: fillups.odometer, cost: fillups.cost, gallons: fillups.gallons,
+      dolPerGallon: fillups.dolPerGallon, milesPerGallon: fillups.milesPerGallon, milesTravelled: fillups.milesTravelled,
+    })
+    .from(fillups)
+    .where(eq(fillups.vehicleId, vehicleId))
+    .orderBy(asc(fillups.odometer), asc(fillups.date), asc(fillups.id))
+
   for (const u of recomputeDerived(rows)) {
-    await tx.update(fillups).set({
-      dolPerGallon:   u.dolPerGallon,
-      milesPerGallon: u.milesPerGallon,
-      milesTravelled: u.milesTravelled,
-    }).where(eq(fillups.id, u.id))
+    await tx.update(fillups)
+      .set({ dolPerGallon: u.dolPerGallon, milesPerGallon: u.milesPerGallon, milesTravelled: u.milesTravelled })
+      .where(eq(fillups.id, u.id))
   }
 }

@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm'
 import { calcDerived } from '@/lib/utils'
 import { parseFillupCsv } from '@/lib/csv'
 import { getOrCreateCurrentUser } from '@/lib/current-user'
+import { recalcVehicleFillups } from '@/lib/recalc'
 
 export async function POST(req: NextRequest) {
   const user = await getOrCreateCurrentUser()
@@ -32,7 +33,10 @@ export async function POST(req: NextRequest) {
     .limit(1)
   if (!ownedVehicle) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
 
+  // parseFillupCsv returns date order; re-sort by odometer so the baseline (odometer-only)
+  // row seeds the right fill-up even when dates are out of order
   const rows = parseFillupCsv(csv)
+    .sort((a, b) => Number(a.odometer) - Number(b.odometer) || a.date.localeCompare(b.date))
 
   const existing = await db
     .select({ date: fillups.date, odometer: fillups.odometer })
@@ -77,6 +81,11 @@ export async function POST(req: NextRequest) {
     prevOdo = odo
     inserted++
   }
+
+  // Per-row values above only seed the lowest-odometer row from a CSV baseline;
+  // recalculate the whole vehicle by odometer so imported and existing rows agree.
+  // Always run, so re-importing after a failed recalculation repairs the vehicle.
+  await recalcVehicleFillups(vehicleId)
 
   return NextResponse.json({ inserted, skipped })
 }
