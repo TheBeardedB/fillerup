@@ -5,12 +5,15 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        brand: {
-          50:  '#eff6ff',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
-        },
+        // Surfaces
+        ink:   '#0c0c0f', // page background
+        panel: '#111118', // cards, sheets
+        line:  '#1e1e2e', // hairline borders
+      },
+      fontFamily: {
+        display:   ['var(--font-display)', 'Impact', 'sans-serif'],
+        condensed: ['var(--font-condensed)', 'Arial Narrow', 'sans-serif'],
+        body:      ['var(--font-body)', 'system-ui', 'sans-serif'],
       },
     },
   },

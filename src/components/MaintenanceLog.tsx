@@ -330,9 +330,12 @@ function RecordRow({
 export function MaintenanceLog({
   vehicle,
   initialRecords,
+  currentOdo: fillupOdo,
 }: {
   vehicle: Vehicle
   initialRecords: Maintenance[]
+  /** Latest fill-up odometer; falls back to the highest service odometer. */
+  currentOdo: number | null
 }) {
   const { data: session } = useSession()
   const [records, setRecords] = useState<Maintenance[]>(initialRecords)
@@ -340,8 +343,8 @@ export function MaintenanceLog({
   const [editRecord, setEditRecord] = useState<Maintenance | null>(null)
 
   const currentOdo = (() => {
-    // We don't have fillup data here, so pull from the latest maintenance odometer as a proxy
     const withOdo = records.filter(r => r.odometer).map(r => Number(r.odometer))
+    if (fillupOdo != null) withOdo.push(fillupOdo)
     return withOdo.length ? Math.max(...withOdo) : null
   })()
 

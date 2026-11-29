@@ -120,7 +120,7 @@ export function VehicleDetail({ vehicle, data: initialData, serviceRecords }: Pr
 
       {tab === 'charts'  && <FuelCharts data={data} chartHeight={280} />}
       {tab === 'table'   && <FillupTable data={data} onChange={setData} />}
-      {tab === 'service' && <MaintenanceLog vehicle={vehicle} initialRecords={serviceRecords} />}
+      {tab === 'service' && <MaintenanceLog vehicle={vehicle} initialRecords={serviceRecords} currentOdo={currentOdo} />}
     </div>
   )
 }
