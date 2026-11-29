@@ -13,7 +13,8 @@ interface Props {
   serviceRecords: Maintenance[]
 }
 
-export function VehicleDetail({ vehicle, data, serviceRecords }: Props) {
+export function VehicleDetail({ vehicle, data: initialData, serviceRecords }: Props) {
+  const [data, setData] = useState<Fillup[]>(initialData)
   const [tab, setTab] = useState<'charts' | 'table' | 'service'>('charts')
 
   const valid = (v: unknown) => { const n = Number(v); return v != null && v !== '' && !isNaN(n) && isFinite(n) && n > 0 }
@@ -118,7 +119,7 @@ export function VehicleDetail({ vehicle, data, serviceRecords }: Props) {
       </div>
 
       {tab === 'charts'  && <FuelCharts data={data} chartHeight={280} />}
-      {tab === 'table'   && <FillupTable data={data} />}
+      {tab === 'table'   && <FillupTable data={data} onChange={setData} />}
       {tab === 'service' && <MaintenanceLog vehicle={vehicle} initialRecords={serviceRecords} />}
     </div>
   )
