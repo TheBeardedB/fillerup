@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/db'
 import { fillups, vehicles } from '@/db/schema'
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
-import { calcDerived } from '@/lib/utils'
+import { recalcVehicleFillups } from '@/lib/recalc'
 import { getOrCreateCurrentUser } from '@/lib/current-user'
 
 // GET /api/fillups
@@ -66,22 +66,20 @@ export async function POST(req: NextRequest) {
     .limit(1)
   if (!ownedVehicle) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
 
-  // Get previous odometer for this vehicle to compute miles travelled
-  const prevQuery = db.select().from(fillups).where(eq(fillups.vehicleId, vehicleId)).orderBy(desc(fillups.date)).limit(1)
-  const prev   = await prevQuery
-  const prevOdo = prev[0] ? Number(prev[0].odometer) : null
-  const derived = calcDerived(prevOdo, Number(odometer), Number(cost), Number(gallons))
-
-  const [row] = await db.insert(fillups).values({
-    vehicleId,
-    date,
-    odometer:       String(odometer),
-    cost:           String(cost),
-    gallons:        String(gallons),
-    dolPerGallon:   derived.dolPerGallon   != null ? String(derived.dolPerGallon)   : null,
-    milesPerGallon: derived.milesPerGallon != null ? String(derived.milesPerGallon) : null,
-    milesTravelled: derived.milesTravelled != null ? String(derived.milesTravelled) : null,
-  }).returning()
+  // Derived fields are filled in by the recalculation, which orders by odometer
+  // so backdated entries and the rows after them get correct miles/MPG.
+  const row = await db.transaction(async tx => {
+    const [inserted] = await tx.insert(fillups).values({
+      vehicleId: vehicleId!,
+      date,
+      odometer: String(odometer),
+      cost:     String(cost),
+      gallons:  String(gallons),
+    }).returning({ id: fillups.id })
+    await recalcVehicleFillups(vehicleId!, tx)
+    const [fresh] = await tx.select().from(fillups).where(eq(fillups.id, inserted.id))
+    return fresh
+  })
 
   return NextResponse.json(row, { status: 201 })
 }

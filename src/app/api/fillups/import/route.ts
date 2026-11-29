@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm'
 import { calcDerived } from '@/lib/utils'
 import Papa from 'papaparse'
 import { getOrCreateCurrentUser } from '@/lib/current-user'
+import { recalcVehicleFillups } from '@/lib/recalc'
 
 export async function POST(req: NextRequest) {
   const user = await getOrCreateCurrentUser()
@@ -108,6 +109,10 @@ export async function POST(req: NextRequest) {
     prevOdo = odo
     inserted++
   }
+
+  // Per-row values above only seed the lowest-odometer row from a CSV baseline;
+  // recalculate the whole vehicle by odometer so imported and existing rows agree.
+  if (inserted > 0) await recalcVehicleFillups(vehicleId)
 
   return NextResponse.json({ inserted, skipped })
 }
