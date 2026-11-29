@@ -5,7 +5,7 @@ import { useSession } from 'next-auth/react'
 import type { Maintenance, Vehicle } from '@/db/schema'
 import { Button, Chip, EmptyState, Field, Panel, inputCls, labelCls } from './ui'
 import { RowActions } from './FillupTable'
-import { cn } from '@/lib/utils'
+import { cn, relativeDays } from '@/lib/utils'
 
 type ServiceType = 'oil_change' | 'tire_rotation' | 'tire_change'
 
@@ -42,10 +42,7 @@ function parseFilters(json: string | null): OilFilter[] {
 }
 
 function daysAgo(dateStr: string) {
-  const days = differenceInDays(new Date(), parseISO(dateStr))
-  if (days <= 0) return 'Today'
-  if (days === 1) return 'Yesterday'
-  return `${days.toLocaleString()} days ago`
+  return relativeDays(differenceInDays(new Date(), parseISO(dateStr)))
 }
 
 // ── Summary card ──────────────────────────────────────────────────────────────

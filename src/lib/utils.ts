@@ -40,3 +40,13 @@ export function lastFillMpg(rows: { milesPerGallon: unknown }[]): number | null 
   const n = Number(last.milesPerGallon)
   return isFinite(n) && n > 0 ? n : null
 }
+
+/** Relative label for a past or future day count (positive = days ago). */
+export function relativeDays(days: number): string {
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days === -1) return 'Tomorrow'
+  return days > 0
+    ? `${days.toLocaleString('en-US')} days ago`
+    : `In ${(-days).toLocaleString('en-US')} days`
+}

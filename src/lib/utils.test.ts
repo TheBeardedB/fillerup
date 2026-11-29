@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calcDerived, lastFillMpg } from './utils'
+import { calcDerived, lastFillMpg, relativeDays } from './utils'
 
 describe('calcDerived', () => {
   it('computes $/gal, miles and MPG from the previous odometer', () => {
@@ -44,5 +44,15 @@ describe('lastFillMpg', () => {
   })
   it('returns null for empty input', () => {
     expect(lastFillMpg([])).toBeNull()
+  })
+})
+
+describe('relativeDays', () => {
+  it('labels past, present and future days', () => {
+    expect(relativeDays(0)).toBe('Today')
+    expect(relativeDays(1)).toBe('Yesterday')
+    expect(relativeDays(88)).toBe('88 days ago')
+    expect(relativeDays(-1)).toBe('Tomorrow')
+    expect(relativeDays(-5)).toBe('In 5 days')
   })
 })
