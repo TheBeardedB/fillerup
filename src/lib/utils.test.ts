@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calcDerived } from './utils'
+import { calcDerived, lastFillMpg, relativeDays } from './utils'
 
 describe('calcDerived', () => {
   it('computes $/gal, miles and MPG from the previous odometer', () => {
@@ -32,5 +32,27 @@ describe('calcDerived', () => {
     expect(d.dolPerGallon).toBeCloseTo(4.0653, 4)
     expect(d.milesTravelled).toBeCloseTo(312.2, 6)
     expect(d.milesPerGallon).toBeCloseTo(27.791, 3)
+  })
+})
+
+describe('lastFillMpg', () => {
+  it('returns the newest fill-up MPG', () => {
+    expect(lastFillMpg([{ milesPerGallon: '20.5' }, { milesPerGallon: '22.1' }])).toBe(22.1)
+  })
+  it('returns null instead of an older value when the newest has no MPG', () => {
+    expect(lastFillMpg([{ milesPerGallon: '20.5' }, { milesPerGallon: null }])).toBeNull()
+  })
+  it('returns null for empty input', () => {
+    expect(lastFillMpg([])).toBeNull()
+  })
+})
+
+describe('relativeDays', () => {
+  it('labels past, present and future days', () => {
+    expect(relativeDays(0)).toBe('Today')
+    expect(relativeDays(1)).toBe('Yesterday')
+    expect(relativeDays(88)).toBe('88 days ago')
+    expect(relativeDays(-1)).toBe('Tomorrow')
+    expect(relativeDays(-5)).toBe('In 5 days')
   })
 })

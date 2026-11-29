@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Papa from 'papaparse'
+import { Button, Chip, Panel, labelCls } from '@/components/ui'
+import { cn } from '@/lib/utils'
 
 interface Vehicle { id: number; name: string; isActive: boolean }
 
@@ -75,87 +77,76 @@ export default function UploadPage() {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Import CSV</h1>
-        <p className="text-gray-400 text-sm mt-1">
-          Existing rows (matched by date + odometer) are skipped. New rows are inserted.
+        <p className="font-condensed text-xs tracking-[0.15em] uppercase text-red-500 mb-1">Bring your history</p>
+        <h1 className="font-display text-5xl tracking-wide text-white">IMPORT CSV</h1>
+        <p className="text-gray-400 text-sm mt-2">
+          Rows that match an existing date and odometer are skipped, so it&apos;s safe to import the same file twice.
         </p>
       </div>
 
-      <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 space-y-5">
-
-        {vehicles.length > 0 && (
-          <div>
-            <label className="text-sm text-gray-400 font-medium block mb-2">Vehicle</label>
-            <div className="flex flex-wrap gap-2">
+      <Panel className="p-5 sm:p-6 space-y-5">
+        {vehicles.length > 1 && (
+          <div className="space-y-1.5">
+            <p id="import-vehicle" className={labelCls}>Vehicle</p>
+            <div role="radiogroup" aria-labelledby="import-vehicle" className="flex flex-wrap gap-2">
               {vehicles.map(v => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setVehicleId(v.id)}
-                  className={`font-condensed text-sm tracking-widest uppercase px-4 py-2 rounded-xl border transition-colors ${
-                    vehicleId === v.id
-                      ? 'bg-red-700/30 border-red-700 text-white'
-                      : 'border-gray-700 text-gray-500 hover:text-white'
-                  }`}
-                >
+                <Chip key={v.id} role="radio" selected={vehicleId === v.id} onClick={() => setVehicleId(v.id)}>
                   {v.name}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>
         )}
 
-        <div>
-          <label className="text-sm text-gray-400 font-medium block mb-2">
-            CSV File
-          </label>
-          <p className="text-xs text-gray-500 mb-3">
-            Expected columns: <code className="text-blue-400">Date, Odometer, Cost, Gallons</code>
-            {' '}(Miles Travelled, $/Gallon, Miles/Gallon are ignored — recalculated on import)
+        <div className="space-y-2">
+          <label htmlFor="csv-file" className={cn(labelCls, 'block')}>CSV File</label>
+          <p className="text-sm text-gray-400">
+            Needs <code className="text-gray-200">Date, Odometer, Cost, Gallons</code>. We calculate miles, $/gal and MPG for you, so other columns are optional.
           </p>
           <input
+            id="csv-file"
             type="file"
-            accept=".csv"
+            accept=".csv,text/csv"
             onChange={handleFile}
-            className="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white hover:file:bg-blue-500 file:cursor-pointer"
+            className="block w-full text-sm text-gray-300 file:mr-4 file:min-h-[44px] file:px-4 file:rounded-xl file:border file:border-line file:bg-ink file:text-gray-200 file:font-condensed file:uppercase file:tracking-wider hover:file:border-gray-500 file:cursor-pointer"
           />
         </div>
 
         {preview.length > 0 && (
-          <div className="overflow-x-auto">
-            <p className="text-xs text-gray-400 mb-2">Preview (first 5 rows):</p>
-            <table className="w-full text-xs">
-              <tbody>
-                {preview.map((row, i) => (
-                  <tr key={i} className={i === 0 ? 'text-gray-400 font-medium' : 'text-gray-300'}>
-                    {row.map((cell, j) => (
-                      <td key={j} className="pr-4 py-0.5">{cell}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="space-y-2">
+            <p className={labelCls}>Preview (first 5 rows)</p>
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full text-sm">
+                <tbody>
+                  {preview.map((row, i) => (
+                    <tr key={i} className={i === 0 ? 'bg-panel text-gray-400 font-condensed uppercase text-xs tracking-wider' : 'border-t border-line text-gray-200'}>
+                      {row.map((cell, j) => (
+                        <td key={j} className="px-3 py-2 whitespace-nowrap">{cell}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
-        {error  && <p className="text-red-400 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
         {result && (
-          <div className="bg-green-900/30 border border-green-800 rounded-xl p-4 text-sm">
-            <span className="text-green-400 font-semibold">{result.inserted} rows inserted</span>
+          <div role="status" className="bg-emerald-900/20 border border-emerald-900/60 rounded-xl p-4 text-sm">
+            <span className="text-emerald-300 font-semibold">
+              Imported {result.inserted} fill-up{result.inserted !== 1 ? 's' : ''}
+            </span>
             {result.skipped > 0 && (
-              <span className="text-gray-400 ml-2">({result.skipped} duplicates skipped)</span>
+              <span className="text-gray-400 ml-2">({result.skipped} already logged, skipped)</span>
             )}
           </div>
         )}
 
-        <button
-          onClick={handleUpload}
-          disabled={!file || submitting}
-          className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 transition-colors rounded-xl py-3 font-semibold"
-        >
+        <Button variant="primary" size="lg" onClick={handleUpload} disabled={!file || submitting} className="w-full">
           {submitting ? 'Importing…' : 'Import'}
-        </button>
-      </div>
+        </Button>
+      </Panel>
     </div>
   )
 }

@@ -2,7 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:ital,wght@0,400;0,500;0,600;1,400&family=Barlow+Condensed:wght@500;700&display=swap');
 
 :root {
   --chart-1: #60a5fa;
@@ -30,9 +29,17 @@ body {
   min-height: 100vh;
 }
 
-.font-display    { font-family: 'Bebas Neue', sans-serif; }
-.font-condensed  { font-family: 'Barlow Condensed', sans-serif; }
-.font-body       { font-family: 'Barlow', sans-serif; }
+/* Fonts are loaded by next/font in layout.tsx and mapped in tailwind.config.ts */
+
+/* Press feedback on touch devices, where :hover never fires */
+@layer base {
+  button:not(:disabled):active, a:active { opacity: 0.8; }
+}
+
+/* iOS Safari zooms the page when a focused input is under 16px */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
+}
 
 /* Fuel gauge decorative stripe */
 .fuel-stripe {

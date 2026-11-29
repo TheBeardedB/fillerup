@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { Button, EmptyState, Field, Panel, inputCls, labelCls } from '@/components/ui'
+import { cn } from '@/lib/utils'
 
 interface OilFilter { brand: string; number: string }
 
@@ -223,148 +225,133 @@ export default function GaragePage() {
     await fetchVehicles()
   }
 
-  if (status === 'loading' || loading) return null
+  if (status === 'loading' || loading) return <GarageSkeleton />
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      <div className="flex items-end justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="font-condensed text-xs tracking-[0.3em] uppercase text-red-500 mb-1">My Garage</p>
-          <h1 className="font-display text-5xl tracking-widest text-white">VEHICLES</h1>
+          <p className="font-condensed text-xs tracking-[0.15em] uppercase text-red-500 mb-1">My Garage</p>
+          <h1 className="font-display text-5xl tracking-wide text-white">VEHICLES</h1>
         </div>
-        {!showAdd && (
-          <button
-            onClick={() => setShowAdd(true)}
-            className="font-condensed text-sm tracking-widest uppercase px-4 py-2 rounded-xl bg-red-700 hover:bg-red-600 transition-colors"
-          >
+        {!showAdd && vehicles.length > 0 && (
+          <Button variant="primary" onClick={() => setShowAdd(true)} className="w-full sm:w-auto">
             + Add Vehicle
-          </button>
+          </Button>
         )}
       </div>
 
       {/* Add form */}
       {showAdd && (
-        <form onSubmit={handleAdd} className="relative overflow-hidden bg-[#111118] border border-red-900/50 rounded-2xl p-6 space-y-4">
+        <Panel className="relative overflow-hidden border-red-900/50 p-5 sm:p-6">
           <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-red-600/50 to-transparent" />
-          <p className="font-condensed text-xs tracking-[0.2em] uppercase text-red-400">New Vehicle</p>
-          <VehicleFormFields form={addForm} setForm={setAddForm} filters={addFilters} setFilters={setAddFilters} />
-          <LookupButton
-            disabled={!addForm.year || !addForm.make || !addForm.model}
-            loading={lookingUp}
-            onClick={() => lookupSpecs(addForm, setAddForm, setAddFilters, setLookingUp, 'add')}
-          />
-          <div className="flex gap-3 pt-1">
-            <button type="submit" disabled={adding} className="flex-1 bg-red-700 hover:bg-red-600 disabled:opacity-50 rounded-xl py-3 font-condensed tracking-widest uppercase text-sm transition-colors">
-              {adding ? 'Adding…' : 'Add Vehicle'}
-            </button>
-            <button type="button" onClick={() => { setShowAdd(false); setAddForm(emptyForm); setAddFilters([]) }} className="px-5 rounded-xl border border-[#1e1e2e] font-condensed text-sm tracking-widest uppercase text-gray-500 hover:text-white transition-colors">
-              Cancel
-            </button>
-          </div>
-          {addError && <p className="font-condensed text-xs tracking-wide text-red-400">{addError}</p>}
-        </form>
+          <form onSubmit={handleAdd} className="space-y-4">
+            <p className={cn(labelCls, 'text-red-400')}>New Vehicle</p>
+            <VehicleFormFields idPrefix="add" form={addForm} setForm={setAddForm} filters={addFilters} setFilters={setAddFilters} />
+            <LookupButton
+              disabled={!addForm.year || !addForm.make || !addForm.model}
+              loading={lookingUp}
+              onClick={() => lookupSpecs(addForm, setAddForm, setAddFilters, setLookingUp, 'add')}
+            />
+            {addError && <p role="alert" className="text-sm text-red-400">{addError}</p>}
+            <div className="flex gap-3 pt-1">
+              <Button type="submit" variant="primary" disabled={adding} className="flex-1">
+                {adding ? 'Adding…' : 'Add Vehicle'}
+              </Button>
+              <Button onClick={() => { setShowAdd(false); setAddForm(emptyForm); setAddFilters([]) }}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </Panel>
       )}
 
-      {/* Vehicle cards */}
       {vehicles.length === 0 && !showAdd && (
-        <div className="text-center py-16 text-gray-600 font-condensed tracking-widest uppercase text-sm">
-          No vehicles yet
-        </div>
+        <EmptyState
+          title="No vehicles yet"
+          body="Add your first vehicle to start tracking fuel economy and service."
+          action={<Button variant="primary" onClick={() => setShowAdd(true)}>+ Add Vehicle</Button>}
+        />
       )}
 
-      <div className="space-y-3">
+      <ul className="space-y-3">
         {vehicles.map(v => (
-          <div key={v.id} className="bg-[#111118] border border-[#1e1e2e] rounded-2xl p-5">
-            {editId === v.id ? (
-              <form onSubmit={handleEdit} className="space-y-4">
-                <VehicleFormFields form={editForm} setForm={setEditForm} filters={editFilters} setFilters={setEditFilters} />
-                <LookupButton
-                  disabled={!editForm.year || !editForm.make || !editForm.model}
-                  loading={editLookingUp}
-                  onClick={() => lookupSpecs(editForm, setEditForm, setEditFilters, setEditLookingUp, 'edit')}
-                />
-                <div className="flex gap-3">
-                  <button type="submit" disabled={saving} className="flex-1 bg-red-700 hover:bg-red-600 disabled:opacity-50 rounded-xl py-2.5 font-condensed tracking-widest uppercase text-sm transition-colors">
-                    {saving ? 'Saving…' : 'Save'}
-                  </button>
-                  <button type="button" onClick={() => setEditId(null)} className="px-5 rounded-xl border border-[#1e1e2e] font-condensed text-sm tracking-widest uppercase text-gray-500 hover:text-white transition-colors">
-                    Cancel
-                  </button>
-                </div>
-                {editError && <p className="font-condensed text-xs tracking-wide text-red-400">{editError}</p>}
-              </form>
-            ) : (
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <Link href={`/garage/${v.id}`} className="font-display text-xl tracking-widest text-white hover:text-red-400 transition-colors">
-                      {v.name}
-                    </Link>
-                    {v.isActive && (
-                      <span className="font-condensed text-[10px] tracking-[0.2em] uppercase bg-red-900/40 text-red-400 border border-red-900/60 rounded-full px-2 py-0.5">
-                        Active
-                      </span>
-                    )}
+          <li key={v.id}>
+            <Panel className="p-5">
+              {editId === v.id ? (
+                <form onSubmit={handleEdit} className="space-y-4">
+                  <p className={labelCls}>Edit {v.name}</p>
+                  <VehicleFormFields idPrefix={`edit-${v.id}`} form={editForm} setForm={setEditForm} filters={editFilters} setFilters={setEditFilters} />
+                  <LookupButton
+                    disabled={!editForm.year || !editForm.make || !editForm.model}
+                    loading={editLookingUp}
+                    onClick={() => lookupSpecs(editForm, setEditForm, setEditFilters, setEditLookingUp, 'edit')}
+                  />
+                  {editError && <p role="alert" className="text-sm text-red-400">{editError}</p>}
+                  <div className="flex gap-3">
+                    <Button type="submit" variant="primary" disabled={saving} className="flex-1">
+                      {saving ? 'Saving…' : 'Save'}
+                    </Button>
+                    <Button onClick={() => setEditId(null)}>Cancel</Button>
                   </div>
-                  <div className="font-condensed text-xs text-gray-500 tracking-wider">
-                    {[v.year, v.make, v.model, v.trimLevel, v.color].filter(Boolean).join(' · ')}
-                  </div>
-
-                  {/* Spec chips */}
-                  {(v.vehicleType || v.engineType || v.oilType || v.tireSize) && (
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {v.vehicleType && <SpecChip label={v.vehicleType} />}
-                      {v.engineType  && <SpecChip label={v.engineType} />}
-                      {v.oilType     && <SpecChip label={v.oilType} color="amber" />}
-                      {v.tireSize    && <SpecChip label={v.tireSize} />}
-                    </div>
-                  )}
-
-                  {/* Oil filters */}
-                  {v.oilFilters && parseFilters(v.oilFilters).length > 0 && (
-                    <div className="mt-2">
-                      <span className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-600 mr-2">Oil Filters</span>
-                      <span className="font-condensed text-xs text-gray-500">
-                        {parseFilters(v.oilFilters).map(f => `${f.brand} ${f.number}`).join(' · ')}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="font-condensed text-xs text-gray-600 mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    {v.licensePlate && (
-                      <span className="flex items-center gap-1.5">
-                        {revealedPlates[v.id]
-                          ? <span className="text-gray-300">{revealedPlates[v.id]}</span>
-                          : <span>••• ••••</span>
-                        }
-                        <button
-                          onClick={() => revealPlate(v.id)}
-                          disabled={revealingId === v.id}
-                          className="text-gray-500 hover:text-white transition-colors"
-                          aria-label={revealedPlates[v.id] ? 'Hide license plate' : 'Show license plate'}
-                          title={revealedPlates[v.id] ? 'Hide license plate' : 'Show license plate'}
-                        >
-                          {revealingId === v.id ? '…' : <EyeIcon open={!!revealedPlates[v.id]} />}
-                        </button>
-                      </span>
-                    )}
-                    {v.initialMileage != null && <span>started at {v.initialMileage.toLocaleString()} mi</span>}
-                    <span>{v.fillupCount} fill-up{v.fillupCount !== 1 ? 's' : ''}</span>
+                </form>
+              ) : deleteConfirm === v.id ? (
+                <div role="alertdialog" aria-labelledby={`del-${v.id}`} className="space-y-4">
+                  <p id={`del-${v.id}`} className="text-white">
+                    Delete <strong>{v.name}</strong>
+                    {v.fillupCount > 0 && <> and its {v.fillupCount} fill-up{v.fillupCount !== 1 ? 's' : ''}</>}?
+                  </p>
+                  <p className="text-sm text-gray-400">Service records are deleted too. This can&apos;t be undone.</p>
+                  <div className="flex gap-3">
+                    <Button variant="destructive" className="flex-1" onClick={() => handleDelete(v.id)}>Delete Vehicle</Button>
+                    <Button onClick={() => setDeleteConfirm(null)}>Cancel</Button>
                   </div>
                 </div>
+              ) : (
+                <div className="flex items-start gap-3">
+                  <Link href={`/garage/${v.id}`} className="group min-w-0 flex-1 block">
+                    <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                      <span className="font-display text-2xl tracking-wide text-white group-hover:text-red-400 transition-colors">
+                        {v.name}
+                      </span>
+                      {v.isActive && (
+                        <span className="font-condensed text-[11px] tracking-[0.1em] uppercase bg-emerald-900/30 text-emerald-300 border border-emerald-900/60 rounded-full px-2 py-0.5">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-condensed text-sm text-gray-300 tracking-wide">
+                      {[v.year, v.make, v.model, v.trimLevel, v.color].filter(Boolean).join(' · ')}
+                    </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  {!v.isActive && (
-                    <button
-                      onClick={() => setActive(v.id)}
-                      className="font-condensed text-xs tracking-widest uppercase text-gray-500 hover:text-white border border-[#1e1e2e] hover:border-gray-600 rounded-lg px-3 py-1.5 transition-colors"
-                    >
-                      Set Active
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
+                    {(v.vehicleType || v.engineType || v.oilType || v.tireSize) && (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {v.vehicleType && <SpecChip label={v.vehicleType} />}
+                        {v.engineType  && <SpecChip label={v.engineType} />}
+                        {v.oilType     && <SpecChip label={v.oilType} color="amber" />}
+                        {v.tireSize    && <SpecChip label={v.tireSize} />}
+                      </div>
+                    )}
+
+                    {v.oilFilters && parseFilters(v.oilFilters).length > 0 && (
+                      <div className="mt-2 font-condensed text-sm text-gray-400">
+                        Oil filter: {parseFilters(v.oilFilters).map(f => `${f.brand} ${f.number}`).join(' · ')}
+                      </div>
+                    )}
+
+                    <div className="font-condensed text-sm text-gray-400 mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+                      <span>{v.fillupCount} fill-up{v.fillupCount !== 1 ? 's' : ''}</span>
+                      {v.initialMileage != null && <span>Odometer at purchase: {v.initialMileage.toLocaleString()} mi</span>}
+                    </div>
+                  </Link>
+
+                  <VehicleMenu
+                    name={v.name}
+                    isActive={v.isActive}
+                    onSetActive={() => setActive(v.id)}
+                    onEdit={() => {
                       setEditId(v.id)
+                      setEditError('')
                       setEditForm({
                         name: v.name, year: v.year?.toString() ?? '', make: v.make ?? '',
                         model: v.model ?? '', color: v.color ?? '', licensePlate: '',
@@ -374,61 +361,62 @@ export default function GaragePage() {
                       })
                       setEditFilters(parseFilters(v.oilFilters))
                     }}
-                    className="font-condensed text-xs tracking-widest uppercase text-gray-500 hover:text-white border border-[#1e1e2e] hover:border-gray-600 rounded-lg px-3 py-1.5 transition-colors"
-                  >
-                    Edit
-                  </button>
-                  {deleteConfirm === v.id ? (
-                    <div className="flex gap-1">
-                      <button
-                        onClick={() => handleDelete(v.id)}
-                        className="font-condensed text-xs tracking-widest uppercase text-red-400 hover:text-red-300 border border-red-900/50 rounded-lg px-3 py-1.5 transition-colors"
-                      >
-                        Confirm
-                      </button>
-                      <button
-                        onClick={() => setDeleteConfirm(null)}
-                        className="font-condensed text-xs tracking-widest uppercase text-gray-500 hover:text-white border border-[#1e1e2e] rounded-lg px-3 py-1.5 transition-colors"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setDeleteConfirm(v.id)}
-                      className="font-condensed text-xs tracking-widest uppercase text-gray-600 hover:text-red-400 border border-[#1e1e2e] hover:border-red-900/50 rounded-lg px-3 py-1.5 transition-colors"
-                    >
-                      Delete
-                    </button>
-                  )}
+                    onDelete={() => setDeleteConfirm(v.id)}
+                  />
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+
+              {/* License plate lives outside the card link so revealing it doesn't navigate */}
+              {editId !== v.id && deleteConfirm !== v.id && v.licensePlate && (
+                <div className="mt-2 flex items-center gap-1 font-condensed text-sm text-gray-400">
+                  <span>Plate</span>
+                  {revealedPlates[v.id]
+                    ? <span className="text-gray-200">{revealedPlates[v.id]}</span>
+                    : <span aria-hidden="true">••• ••••</span>}
+                  <button
+                    onClick={() => revealPlate(v.id)}
+                    disabled={revealingId === v.id}
+                    className="w-11 h-11 -my-3 inline-flex items-center justify-center text-gray-400 hover:text-white transition-colors"
+                    aria-label={revealedPlates[v.id] ? 'Hide license plate' : 'Show license plate'}
+                  >
+                    {revealingId === v.id ? '…' : <EyeIcon open={!!revealedPlates[v.id]} />}
+                  </button>
+                </div>
+              )}
+            </Panel>
+          </li>
         ))}
-      </div>
+      </ul>
+
+      {/* Trim picker: bottom sheet on phones, centered dialog on larger screens */}
       {lookupCandidates.length > 1 && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-[#111118] border border-[#1e1e2e] rounded-2xl p-5 space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center sm:p-4"
+          onClick={() => { setLookupCandidates([]); setLookupTarget(null) }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="trim-title"
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-xl bg-panel border border-line rounded-t-2xl sm:rounded-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4"
+          >
             <div className="flex items-center justify-between">
-              <h2 className="font-condensed text-sm tracking-[0.2em] uppercase text-white">Pick Trim</h2>
-              <button
-                onClick={() => { setLookupCandidates([]); setLookupTarget(null) }}
-                className="font-condensed text-xs tracking-widest uppercase text-gray-500 hover:text-white"
-              >
+              <h2 id="trim-title" className="font-condensed text-base tracking-wider uppercase text-white">Which trim?</h2>
+              <Button variant="ghost" size="sm" onClick={() => { setLookupCandidates([]); setLookupTarget(null) }}>
                 Cancel
-              </button>
+              </Button>
             </div>
-            <div className="space-y-2 max-h-[50vh] overflow-auto">
+            <div className="space-y-2 max-h-[60vh] overflow-auto">
               {lookupCandidates.map(c => (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => chooseTrim(c)}
-                  className="w-full text-left rounded-xl border border-[#1e1e2e] hover:border-gray-600 p-3 transition-colors"
+                  className="w-full min-h-[44px] text-left rounded-xl border border-line hover:border-gray-500 p-3 transition-colors"
                 >
-                  <div className="font-condensed text-sm tracking-wider uppercase text-white">{c.label}</div>
-                  <div className="font-condensed text-[10px] tracking-[0.15em] uppercase text-gray-500 mt-1">
+                  <div className="font-condensed text-sm tracking-wide uppercase text-white">{c.label}</div>
+                  <div className="font-condensed text-xs tracking-wide text-gray-400 mt-1">
                     {[c.engineType, c.tireSize, c.oilType].filter(Boolean).join(' · ') || 'Limited detail'}
                   </div>
                 </button>
@@ -441,17 +429,73 @@ export default function GaragePage() {
   )
 }
 
+function GarageSkeleton() {
+  return (
+    <div className="max-w-2xl mx-auto space-y-6 animate-pulse motion-reduce:animate-none" aria-busy="true" aria-label="Loading vehicles">
+      <div className="h-16 w-48 rounded-xl bg-panel" />
+      {[0, 1].map(i => <div key={i} className="h-36 rounded-2xl bg-panel border border-line" />)}
+    </div>
+  )
+}
+
+function VehicleMenu({ name, isActive, onSetActive, onEdit, onDelete }: {
+  name: string; isActive: boolean; onSetActive: () => void; onEdit: () => void; onDelete: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const run = (fn: () => void) => () => { setOpen(false); fn() }
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        aria-label={`Actions for ${name}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(o => !o)}
+        className="w-11 h-11 -mr-2 -mt-2 inline-flex items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-colors text-xl leading-none"
+      >
+        ⋯
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div role="menu" className="absolute right-0 top-10 z-40 w-44 origin-top-right rounded-xl border border-line bg-panel/95 backdrop-blur-xl shadow-2xl py-1">
+            {!isActive && <MenuItem onClick={run(onSetActive)}>Set as active</MenuItem>}
+            <MenuItem onClick={run(onEdit)}>Edit</MenuItem>
+            <MenuItem onClick={run(onDelete)} destructive>Delete…</MenuItem>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function MenuItem({ children, onClick, destructive }: { children: React.ReactNode; onClick: () => void; destructive?: boolean }) {
+  return (
+    <button
+      role="menuitem"
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'w-full min-h-[44px] px-4 text-left font-condensed text-sm tracking-wide uppercase transition-colors hover:bg-white/5',
+        destructive ? 'text-red-400' : 'text-gray-200',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
 function EyeIcon({ open }: { open: boolean }) {
   if (!open) {
     return (
-      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" />
         <circle cx="12" cy="12" r="3" />
       </svg>
     )
   }
   return (
-    <svg viewBox="0 0 24 24" className="w-4 h-4 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 3l18 18" />
       <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
       <path d="M9.9 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a17.5 17.5 0 0 1-4.1 4.9" />
@@ -462,10 +506,10 @@ function EyeIcon({ open }: { open: boolean }) {
 
 function SpecChip({ label, color = 'default' }: { label: string; color?: 'default' | 'amber' }) {
   const cls = color === 'amber'
-    ? 'bg-amber-900/20 border-amber-900/40 text-amber-400'
-    : 'bg-[#0c0c0f] border-[#1e1e2e] text-gray-400'
+    ? 'bg-amber-900/20 border-amber-900/40 text-amber-300'
+    : 'bg-ink border-line text-gray-300'
   return (
-    <span className={`font-condensed text-[10px] tracking-[0.15em] uppercase border rounded-md px-2 py-0.5 ${cls}`}>
+    <span className={`font-condensed text-xs tracking-[0.08em] uppercase border rounded-md px-2 py-0.5 ${cls}`}>
       {label}
     </span>
   )
@@ -473,18 +517,18 @@ function SpecChip({ label, color = 'default' }: { label: string; color?: 'defaul
 
 function LookupButton({ disabled, loading, onClick }: { disabled: boolean; loading: boolean; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled || loading}
-      className="w-full border border-dashed border-[#1e1e2e] hover:border-gray-600 disabled:opacity-40 rounded-xl py-2.5 font-condensed text-xs tracking-widest uppercase text-gray-500 hover:text-white transition-colors"
-    >
-      {loading ? 'Looking up specs…' : 'Look Up Specs from Web'}
-    </button>
+    <div className="space-y-1">
+      <Button size="md" disabled={disabled || loading} onClick={onClick} className="w-full border-dashed">
+        {loading ? 'Looking up specs…' : 'Fill In Specs Automatically'}
+      </Button>
+      {disabled && !loading && (
+        <p className="text-xs text-gray-400 text-center">Enter year, make and model to look up specs.</p>
+      )}
+    </div>
   )
 }
 
-function OilFilterList({ filters, setFilters }: { filters: OilFilter[]; setFilters: (f: OilFilter[]) => void }) {
+function OilFilterList({ idPrefix, filters, setFilters }: { idPrefix: string; filters: OilFilter[]; setFilters: (f: OilFilter[]) => void }) {
   function update(i: number, field: keyof OilFilter, val: string) {
     const next = filters.map((f, idx) => idx === i ? { ...f, [field]: val } : f)
     setFilters(next)
@@ -492,118 +536,82 @@ function OilFilterList({ filters, setFilters }: { filters: OilFilter[]; setFilte
   function remove(i: number) { setFilters(filters.filter((_, idx) => idx !== i)) }
   function add() { setFilters([...filters, { brand: '', number: '' }]) }
 
-  const inputCls = 'bg-[#0c0c0f] border border-[#1e1e2e] rounded-lg px-3 py-2 font-body text-sm text-white placeholder:text-gray-700 focus:outline-none focus:border-red-800 transition-colors'
-
   return (
-    <div className="space-y-2">
-      <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block">
-        Oil Filters by Brand
-      </label>
+    <fieldset className="space-y-2">
+      <legend className={cn(labelCls, 'mb-1.5')}>Oil Filters</legend>
       {filters.map((f, i) => (
         <div key={i} className="flex gap-2 items-center">
           <input
+            aria-label={`Filter ${i + 1} brand`}
+            id={`${idPrefix}-filter-${i}`}
             value={f.brand}
             onChange={e => update(i, 'brand', e.target.value)}
-            placeholder="Brand (e.g. Fram)"
-            className={`${inputCls} flex-1`}
+            placeholder="Brand (Fram)"
+            className={cn(inputCls, 'flex-1 min-w-0')}
           />
           <input
+            aria-label={`Filter ${i + 1} part number`}
             value={f.number}
             onChange={e => update(i, 'number', e.target.value)}
-            placeholder="Number (e.g. PH3614)"
-            className={`${inputCls} flex-1`}
+            placeholder="Part # (PH3614)"
+            className={cn(inputCls, 'flex-1 min-w-0')}
           />
           <button
             type="button"
             onClick={() => remove(i)}
-            className="text-gray-600 hover:text-red-400 transition-colors px-1 text-lg leading-none"
+            aria-label={`Remove filter ${i + 1}`}
+            className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-xl text-gray-400 hover:text-red-400 transition-colors text-xl leading-none"
           >
             ×
           </button>
         </div>
       ))}
-      <button
-        type="button"
-        onClick={add}
-        className="font-condensed text-xs tracking-widest uppercase text-gray-600 hover:text-white transition-colors"
-      >
-        + Add Filter
-      </button>
-    </div>
+      <Button variant="ghost" size="sm" onClick={add} className="px-0">+ Add Filter</Button>
+    </fieldset>
   )
 }
 
-function VehicleFormFields({ form, setForm, filters, setFilters }: {
+function VehicleFormFields({ idPrefix, form, setForm, filters, setFilters }: {
+  idPrefix: string
   form: typeof emptyForm
   setForm: React.Dispatch<React.SetStateAction<typeof emptyForm>>
   filters: OilFilter[]
   setFilters: (f: OilFilter[]) => void
 }) {
-  const inputCls = 'w-full bg-[#0c0c0f] border border-[#1e1e2e] rounded-xl px-4 py-3 font-body text-white placeholder:text-gray-700 focus:outline-none focus:border-red-800 transition-colors'
   const set = (field: keyof typeof emptyForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm(f => ({ ...f, [field]: e.target.value }))
+  const id = (k: string) => `${idPrefix}-${k}`
+
+  const text = (key: keyof typeof emptyForm, label: string, placeholder: string, extra?: Partial<React.InputHTMLAttributes<HTMLInputElement>>, cls?: string) => (
+    <Field label={label} htmlFor={id(key)} className={cls}>
+      <input id={id(key)} value={form[key]} onChange={set(key)} placeholder={placeholder} className={inputCls} {...extra} />
+    </Field>
+  )
 
   return (
     <div className="space-y-4">
-      {/* Identity */}
       <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2">
-          <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Name *</label>
-          <input value={form.name} onChange={set('name')} placeholder="e.g. Suzuki Equator" className={inputCls} required />
-        </div>
-        <div>
-          <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Year</label>
-          <input value={form.year} onChange={set('year')} placeholder="2012" type="number" className={inputCls} />
-        </div>
-        <div>
-          <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Color</label>
-          <input value={form.color} onChange={set('color')} placeholder="Silver" className={inputCls} />
-        </div>
-        <div>
-          <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Make</label>
-          <input value={form.make} onChange={set('make')} placeholder="Suzuki" className={inputCls} />
-        </div>
-        <div>
-          <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Model</label>
-          <input value={form.model} onChange={set('model')} placeholder="Equator" className={inputCls} />
-        </div>
-        <div>
-          <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Trim Level</label>
-          <input value={form.trimLevel} onChange={set('trimLevel')} placeholder="e.g. Premium" className={inputCls} />
-        </div>
-        <div>
-          <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">License Plate</label>
-          <input value={form.licensePlate} onChange={set('licensePlate')} placeholder="e.g. ABC-1234" className={inputCls} />
-        </div>
-        <div>
-          <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Initial Mileage</label>
-          <input value={form.initialMileage} onChange={set('initialMileage')} placeholder="e.g. 35" type="number" className={inputCls} />
-        </div>
+        {text('name', 'Name', 'Suzuki Equator', { required: true }, 'col-span-2')}
+        {text('year', 'Year', '2012', { type: 'number', inputMode: 'numeric' })}
+        {text('color', 'Color', 'Silver')}
+        {text('make', 'Make', 'Suzuki')}
+        {text('model', 'Model', 'Equator')}
+        {text('trimLevel', 'Trim', 'Premium')}
+        {text('licensePlate', 'License Plate', 'ABC-1234', { autoCapitalize: 'characters' })}
+        {text('initialMileage', 'Odometer at Purchase', '35', { type: 'number', inputMode: 'numeric' }, 'col-span-2')}
       </div>
 
-      <div className="border-t border-[#1e1e2e] pt-4">
-        <p className="font-condensed text-[10px] tracking-[0.25em] uppercase text-gray-600 mb-3">Vehicle Specs</p>
+      <fieldset className="border-t border-line pt-4">
+        <legend className={cn(labelCls, 'pt-4 -mt-4 mb-3')}>Vehicle Specs</legend>
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Vehicle Type</label>
-            <input value={form.vehicleType} onChange={set('vehicleType')} placeholder="e.g. Truck" className={inputCls} />
-          </div>
-          <div>
-            <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Engine</label>
-            <input value={form.engineType} onChange={set('engineType')} placeholder="e.g. 4.0L V6" className={inputCls} />
-          </div>
-          <div>
-            <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Oil Type</label>
-            <input value={form.oilType} onChange={set('oilType')} placeholder="e.g. 5W-30" className={inputCls} />
-          </div>
-          <div>
-            <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500 block mb-1">Tire Size</label>
-            <input value={form.tireSize} onChange={set('tireSize')} placeholder="e.g. 265/70R16" className={inputCls} />
-          </div>
+          {text('vehicleType', 'Type', 'Truck')}
+          {text('engineType', 'Engine', '4.0L V6')}
+          {text('oilType', 'Oil', '5W-30')}
+          {text('tireSize', 'Tire Size', '265/70R16')}
         </div>
-      </div>
+      </fieldset>
 
-      <OilFilterList filters={filters} setFilters={setFilters} />
+      <OilFilterList idPrefix={idPrefix} filters={filters} setFilters={setFilters} />
     </div>
   )
 }
