@@ -1,6 +1,7 @@
 'use client'
 import type { Fillup } from '@/db/schema'
 import { fmtCurrency } from '@/lib/utils'
+import { Stat } from './ui'
 
 interface Props { data: Fillup[] }
 
@@ -18,47 +19,36 @@ export function StatCards({ data }: Props) {
   const avgCost  = avg(withCost)
   const avgMiles = avg(withMiles)
 
-  const stats = [
-    {
-      label: 'Avg MPG',
-      value: avgMpg  != null ? avgMpg.toFixed(1)  : '—',
-      sub:   withMpg.length ? `${withMpg.length} fill-ups` : '',
-    },
-    {
-      label: 'Avg $/Gallon',
-      value: fmtCurrency(avgCpg),
-      sub:   withCpg.length  ? `best ${fmtCurrency(Math.min(...withCpg))}` : '',
-    },
-    {
-      label: 'Avg Fill Cost',
-      value: fmtCurrency(avgCost),
-      sub:   withCost.length ? `max ${fmtCurrency(Math.max(...withCost))}` : '',
-    },
-    {
-      label: 'Avg Miles / Fill',
-      value: avgMiles != null ? avgMiles.toFixed(0) : '—',
-      sub:   withMiles.length ? `max ${Math.max(...withMiles).toFixed(0)} mi` : '',
-    },
-  ]
+  // Avg MPG already sits in the hero, so lead with the most recent fill instead.
+  const lastMpg = withMpg.length ? withMpg[withMpg.length - 1] : null
+  const delta   = lastMpg != null && avgMpg != null ? lastMpg - avgMpg : null
 
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-      {stats.map(s => (
-        <div
-          key={s.label}
-          className="bg-[#111118] border border-[#1e1e2e] rounded-xl p-4 group hover:border-red-900/50 transition-colors"
-        >
-          <div className="font-condensed text-[10px] tracking-[0.25em] uppercase text-gray-500 mb-2">
-            {s.label}
-          </div>
-          <div className="font-display text-3xl text-white tracking-wide leading-none">
-            {s.value}
-          </div>
-          {s.sub && (
-            <div className="font-condensed text-xs text-gray-600 mt-1.5">{s.sub}</div>
-          )}
-        </div>
-      ))}
+      <Stat
+        label="Last Fill MPG"
+        value={lastMpg != null ? lastMpg.toFixed(1) : '—'}
+        sub={delta != null && (
+          <span className={delta >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+            {delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(1)} vs avg
+          </span>
+        )}
+      />
+      <Stat
+        label="Avg $/Gallon"
+        value={fmtCurrency(avgCpg)}
+        sub={withCpg.length ? `Lowest ${fmtCurrency(Math.min(...withCpg))}` : undefined}
+      />
+      <Stat
+        label="Avg Fill Cost"
+        value={fmtCurrency(avgCost)}
+        sub={withCost.length ? `Highest ${fmtCurrency(Math.max(...withCost))}` : undefined}
+      />
+      <Stat
+        label="Avg Miles / Fill"
+        value={avgMiles != null ? avgMiles.toFixed(0) : '—'}
+        sub={withMiles.length ? `Longest ${Math.max(...withMiles).toFixed(0)} mi` : undefined}
+      />
     </div>
   )
 }

@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import { Bebas_Neue, Barlow, Barlow_Condensed } from 'next/font/google'
 import { Providers } from './providers'
 import { Nav } from '@/components/Nav'
+import { TabBar } from '@/components/TabBar'
 
 const display = Bebas_Neue({ subsets: ['latin'], weight: '400', variable: '--font-display', display: 'swap' })
 const body = Barlow({ subsets: ['latin'], weight: ['400', '500', '600'], style: ['normal', 'italic'], variable: '--font-body', display: 'swap' })
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main className="max-w-7xl mx-auto px-4 py-6 sm:py-8 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-8">
             {children}
           </main>
+          <TabBar />
         </Providers>
       </body>
     </html>
