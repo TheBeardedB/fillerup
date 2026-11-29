@@ -1,6 +1,6 @@
 'use client'
 import type { Fillup } from '@/db/schema'
-import { fmtCurrency } from '@/lib/utils'
+import { fmtCurrency, lastFillMpg } from '@/lib/utils'
 import { Stat } from './ui'
 
 interface Props { data: Fillup[] }
@@ -20,7 +20,8 @@ export function StatCards({ data }: Props) {
   const avgMiles = avg(withMiles)
 
   // Avg MPG already sits in the hero, so lead with the most recent fill instead.
-  const lastMpg = withMpg.length ? withMpg[withMpg.length - 1] : null
+  // If that fill has no MPG (e.g. a vehicle's first fill-up) show a dash, not an older value.
+  const lastMpg = lastFillMpg(data)
   const delta   = lastMpg != null && avgMpg != null ? lastMpg - avgMpg : null
 
   return (

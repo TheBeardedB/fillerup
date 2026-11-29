@@ -29,3 +29,14 @@ export function fmtCurrency(n: number | string | null | undefined) {
   if (n == null || n === '') return '—'
   return `$${Number(n).toFixed(2)}`
 }
+
+/**
+ * MPG of the newest fill-up (rows ordered oldest-first), or null when that
+ * fill-up has no usable MPG. Never falls back to an older fill-up's value.
+ */
+export function lastFillMpg(rows: { milesPerGallon: unknown }[]): number | null {
+  const last = rows[rows.length - 1]
+  if (!last || last.milesPerGallon == null || last.milesPerGallon === '') return null
+  const n = Number(last.milesPerGallon)
+  return isFinite(n) && n > 0 ? n : null
+}
