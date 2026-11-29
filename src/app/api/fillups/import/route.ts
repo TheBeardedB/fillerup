@@ -3,7 +3,7 @@ import { db } from '@/db'
 import { fillups, vehicles } from '@/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { calcDerived } from '@/lib/utils'
-import Papa from 'papaparse'
+import { parseFillupCsv } from '@/lib/csv'
 import { getOrCreateCurrentUser } from '@/lib/current-user'
 
 export async function POST(req: NextRequest) {
@@ -32,38 +32,7 @@ export async function POST(req: NextRequest) {
     .limit(1)
   if (!ownedVehicle) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
 
-  const parsed = Papa.parse<Record<string, string>>(csv, {
-    header: true,
-    skipEmptyLines: true,
-    transformHeader: h => h.trim(),
-  })
-
-  const rows = parsed.data.map(r => {
-    const get = (...keys: string[]) =>
-      keys.map(k => r[k] ?? r[k.toLowerCase()] ?? '').find(v => v !== '') ?? ''
-
-    // Strip $ and commas (Apple Numbers exports odometer with commas, cost with $)
-    const clean = (v: string) => v.replace(/[$,]/g, '').trim()
-
-    // Normalise date to YYYY-MM-DD (handles both "Jun 8, 2012" and "2012-06-08")
-    const rawDate = get('Date')
-    let isoDate = ''
-    if (rawDate) {
-      const d = new Date(rawDate)
-      if (!isNaN(d.getTime())) {
-        isoDate = d.toISOString().split('T')[0]
-      }
-    }
-
-    return {
-      date:     isoDate,
-      odometer: clean(get('Odometer')),
-      cost:     clean(get('Cost')),
-      gallons:  clean(get('Gallons')),
-    }
-  }).filter(r => r.date && r.odometer)
-
-  rows.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+  const rows = parseFillupCsv(csv)
 
   const existing = await db
     .select({ date: fillups.date, odometer: fillups.odometer })
