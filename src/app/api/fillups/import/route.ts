@@ -64,7 +64,8 @@ export async function POST(req: NextRequest) {
     }
   }).filter(r => r.date && r.odometer)
 
-  rows.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+  // Odometer order, so the baseline (odometer-only) row seeds the right fill-up even when dates are out of order
+  rows.sort((a, b) => Number(a.odometer) - Number(b.odometer) || a.date.localeCompare(b.date))
 
   const existing = await db
     .select({ date: fillups.date, odometer: fillups.odometer })
@@ -112,7 +113,8 @@ export async function POST(req: NextRequest) {
 
   // Per-row values above only seed the lowest-odometer row from a CSV baseline;
   // recalculate the whole vehicle by odometer so imported and existing rows agree.
-  if (inserted > 0) await recalcVehicleFillups(vehicleId)
+  // Always run, so re-importing after a failed recalculation repairs the vehicle.
+  await recalcVehicleFillups(vehicleId)
 
   return NextResponse.json({ inserted, skipped })
 }

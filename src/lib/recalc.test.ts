@@ -34,6 +34,13 @@ describe('recomputeDerived', () => {
     expect(Number(u[1].milesPerGallon)).toBe(25)
   })
 
+  it('drops a non-positive stored milesTravelled on the lowest-odometer row', () => {
+    const rows = [row(1, '2026-01-01', 1000, 10, 30, '-100')]
+    const u = byId(recomputeDerived(rows))
+    expect(u[1].milesTravelled).toBeNull()
+    expect(u[1].milesPerGallon).toBeNull()
+  })
+
   it('returns only rows whose derived values changed', () => {
     const rows = [
       { ...row(1, '2026-01-01', 1000), dolPerGallon: '3' },
