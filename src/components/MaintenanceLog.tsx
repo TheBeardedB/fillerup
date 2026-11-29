@@ -3,6 +3,9 @@ import { useState } from 'react'
 import { format, parseISO, differenceInDays } from 'date-fns'
 import { useSession } from 'next-auth/react'
 import type { Maintenance, Vehicle } from '@/db/schema'
+import { Button, Chip, EmptyState, Field, Panel, inputCls, labelCls } from './ui'
+import { RowActions } from './FillupTable'
+import { cn } from '@/lib/utils'
 
 type ServiceType = 'oil_change' | 'tire_rotation' | 'tire_change'
 
@@ -18,6 +21,16 @@ const TYPE_META: Record<ServiceType, { label: string; color: string; bg: string;
   tire_change:   { label: 'Tire Change',   color: 'text-purple-400', bg: 'bg-purple-900/20', border: 'border-purple-900/40' },
 }
 
+const TIRE_POSITIONS: { value: string; label: string }[] = [
+  { value: 'all',             label: 'All 4' },
+  { value: 'front',           label: 'Front pair' },
+  { value: 'rear',            label: 'Rear pair' },
+  { value: 'driver front',    label: 'Driver front' },
+  { value: 'passenger front', label: 'Passenger front' },
+  { value: 'driver rear',     label: 'Driver rear' },
+  { value: 'passenger rear',  label: 'Passenger rear' },
+]
+
 function parseDetails(json: string | null): Details {
   if (!json) return {}
   try { return JSON.parse(json) } catch { return {} }
@@ -28,8 +41,11 @@ function parseFilters(json: string | null): OilFilter[] {
   try { return JSON.parse(json) } catch { return [] }
 }
 
-function daysSince(dateStr: string) {
-  return differenceInDays(new Date(), parseISO(dateStr))
+function daysAgo(dateStr: string) {
+  const days = differenceInDays(new Date(), parseISO(dateStr))
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  return `${days.toLocaleString()} days ago`
 }
 
 // ── Summary card ──────────────────────────────────────────────────────────────
@@ -39,44 +55,29 @@ function ServiceSummaryCard({
   const { label, color, bg, border } = TYPE_META[type]
   const last = [...records].reverse().find(r => r.type === type)
 
-  if (!last) {
-    return (
-      <div className={`rounded-xl border ${border} ${bg} p-4`}>
-        <div className={`font-condensed text-[10px] tracking-[0.2em] uppercase ${color} mb-1`}>{label}</div>
-        <div className="font-condensed text-sm text-gray-600">No record</div>
-      </div>
-    )
-  }
-
-  const days = daysSince(last.date as string)
-  const milesSince = currentOdo && last.odometer
+  const milesSince = last && currentOdo != null && last.odometer
     ? currentOdo - Number(last.odometer)
     : null
 
   return (
-    <div className={`rounded-xl border ${border} ${bg} p-4`}>
-      <div className={`font-condensed text-[10px] tracking-[0.2em] uppercase ${color} mb-1`}>{label}</div>
-      <div className="font-display text-2xl text-white leading-none">
-        {format(parseISO(last.date as string), 'MMM d, yyyy')}
+    <div className={cn('rounded-xl border p-4 flex sm:block items-baseline justify-between gap-3', border, bg)}>
+      <div>
+        <div className={cn('font-condensed text-xs tracking-[0.12em] uppercase mb-1', color)}>{label}</div>
+        <div className="font-display text-2xl text-white leading-none">
+          {last ? format(parseISO(last.date as string), 'MMM d, yyyy') : 'Not logged'}
+        </div>
       </div>
-      <div className="font-condensed text-xs text-gray-500 mt-1 space-y-0.5">
-        <div>{days === 0 ? 'Today' : `${days} days ago`}</div>
-        {milesSince != null && milesSince >= 0 && (
-          <div>{milesSince.toLocaleString()} mi ago</div>
-        )}
-        {last.odometer && (
-          <div>at {Number(last.odometer).toLocaleString()} mi</div>
-        )}
-      </div>
+      {last && (
+        <div className="font-condensed text-sm text-gray-300 sm:mt-2 text-right sm:text-left">
+          <div>{daysAgo(last.date as string)}</div>
+          {milesSince != null && milesSince >= 0 && <div className="text-gray-400">{milesSince.toLocaleString()} mi since</div>}
+        </div>
+      )}
     </div>
   )
 }
 
 // ── Add / Edit form ───────────────────────────────────────────────────────────
-const EMPTY_FORM = { date: '', odometer: '', cost: '', notes: '' }
-const EMPTY_OIL: OilChangeDetails  = { oilType: '', filterBrand: '', filterNumber: '' }
-const EMPTY_TIRE: TireChangeDetails = { tireBrand: '', tireSize: '', position: 'all' }
-
 function ServiceForm({
   vehicle,
   initial,
@@ -89,6 +90,7 @@ function ServiceForm({
   onCancel: () => void
 }) {
   const vehicleFilters = parseFilters(vehicle.oilFilters)
+  const fid = (k: string) => `svc-${initial?.id ?? 'new'}-${k}`
 
   const [type, setType] = useState<ServiceType>(
     (initial?.type as ServiceType) ?? 'oil_change'
@@ -111,12 +113,12 @@ function ServiceForm({
     position:  (initDetails as TireChangeDetails).position  ?? 'all',
   })
   const [saving, setSaving] = useState(false)
-
-  const inputCls = 'w-full bg-[#0c0c0f] border border-[#1e1e2e] rounded-xl px-4 py-3 font-body text-white placeholder:text-gray-700 focus:outline-none focus:border-red-800 transition-colors text-sm'
+  const [error, setError]   = useState('')
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
+    setError('')
     try {
       const details = type === 'oil_change'  ? JSON.stringify(oilDetails)
                     : type === 'tire_change' ? JSON.stringify(tireDetails)
@@ -129,129 +131,131 @@ function ServiceForm({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ vehicleId: vehicle.id, type, ...form, details }),
       })
-      if (res.ok) onSave(await res.json())
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}))
+        throw new Error(j.error ?? "Couldn't save this service record. Try again.")
+      }
+      onSave(await res.json())
+    } catch (err: any) {
+      setError(err.message)
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-[#111118] border border-[#1e1e2e] rounded-2xl p-5 space-y-4">
-      {/* Type selector */}
-      <div className="flex gap-2">
-        {(Object.keys(TYPE_META) as ServiceType[]).map(t => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setType(t)}
-            className={`flex-1 font-condensed text-xs tracking-widest uppercase py-2.5 rounded-xl border transition-colors ${
-              type === t
-                ? `${TYPE_META[t].bg} ${TYPE_META[t].border} ${TYPE_META[t].color}`
-                : 'border-[#1e1e2e] text-gray-500 hover:text-white'
-            }`}
-          >
-            {TYPE_META[t].label}
-          </button>
-        ))}
-      </div>
+    <Panel className="p-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <p className={labelCls}>{initial ? 'Edit service' : 'Log service'}</p>
 
-      {/* Common fields */}
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Date *</label>
-          <input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className={inputCls} required />
+        {/* Type selector */}
+        <div role="radiogroup" aria-label="Service type" className="grid grid-cols-3 gap-2">
+          {(Object.keys(TYPE_META) as ServiceType[]).map(t => (
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={type === t}
+              onClick={() => setType(t)}
+              className={cn(
+                'min-h-[44px] px-2 font-condensed text-xs tracking-wider uppercase rounded-xl border transition-colors',
+                type === t
+                  ? `${TYPE_META[t].bg} ${TYPE_META[t].border} ${TYPE_META[t].color}`
+                  : 'border-line text-gray-400 hover:text-white',
+              )}
+            >
+              {TYPE_META[t].label}
+            </button>
+          ))}
         </div>
-        <div>
-          <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Odometer</label>
-          <input type="number" value={form.odometer} onChange={e => setForm(f => ({ ...f, odometer: e.target.value }))} placeholder="e.g. 94500" className={inputCls} />
-        </div>
-        <div>
-          <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Cost ($)</label>
-          <input type="number" step="0.01" value={form.cost} onChange={e => setForm(f => ({ ...f, cost: e.target.value }))} placeholder="e.g. 45.00" className={inputCls} />
-        </div>
-        <div>
-          <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Notes</label>
-          <input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional" className={inputCls} />
-        </div>
-      </div>
 
-      {/* Type-specific fields */}
-      {type === 'oil_change' && (
-        <div className="grid grid-cols-2 gap-3 border-t border-[#1e1e2e] pt-4">
-          <div className="col-span-2">
-            <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Oil Type</label>
-            <input value={oilDetails.oilType} onChange={e => setOilDetails(d => ({ ...d, oilType: e.target.value }))} placeholder={vehicle.oilType ?? 'e.g. 5W-30'} className={inputCls} />
-          </div>
-          <div>
-            <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Filter Brand</label>
-            {vehicleFilters.length > 0 ? (
-              <select
-                value={oilDetails.filterBrand}
-                onChange={e => {
-                  const brand  = e.target.value
-                  const number = vehicleFilters.find(f => f.brand === brand)?.number ?? ''
-                  setOilDetails(d => ({ ...d, filterBrand: brand, filterNumber: number }))
-                }}
-                className={inputCls}
-              >
-                <option value="">Select brand…</option>
-                {vehicleFilters.map(f => (
-                  <option key={f.brand} value={f.brand}>{f.brand}</option>
-                ))}
-                <option value="other">Other</option>
-              </select>
-            ) : (
-              <input value={oilDetails.filterBrand} onChange={e => setOilDetails(d => ({ ...d, filterBrand: e.target.value }))} placeholder="e.g. Fram" className={inputCls} />
-            )}
-          </div>
-          <div>
-            <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Filter Number</label>
-            <input value={oilDetails.filterNumber} onChange={e => setOilDetails(d => ({ ...d, filterNumber: e.target.value }))} placeholder="e.g. PH3614" className={inputCls} />
-          </div>
+        {/* Common fields */}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Date" htmlFor={fid('date')}>
+            <input id={fid('date')} type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className={inputCls} required />
+          </Field>
+          <Field label="Odometer (mi)" htmlFor={fid('odo')}>
+            <input id={fid('odo')} type="number" inputMode="numeric" value={form.odometer} onChange={e => setForm(f => ({ ...f, odometer: e.target.value }))} placeholder="94500" className={inputCls} />
+          </Field>
+          <Field label="Cost ($)" htmlFor={fid('cost')}>
+            <input id={fid('cost')} type="number" inputMode="decimal" step="0.01" value={form.cost} onChange={e => setForm(f => ({ ...f, cost: e.target.value }))} placeholder="45.00" className={inputCls} />
+          </Field>
+          <Field label="Notes" htmlFor={fid('notes')}>
+            <input id={fid('notes')} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional" className={inputCls} />
+          </Field>
         </div>
-      )}
 
-      {type === 'tire_change' && (
-        <div className="grid grid-cols-2 gap-3 border-t border-[#1e1e2e] pt-4">
-          <div>
-            <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Tire Brand</label>
-            <input value={tireDetails.tireBrand} onChange={e => setTireDetails(d => ({ ...d, tireBrand: e.target.value }))} placeholder="e.g. Michelin" className={inputCls} />
-          </div>
-          <div>
-            <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Tire Size</label>
-            <input value={tireDetails.tireSize} onChange={e => setTireDetails(d => ({ ...d, tireSize: e.target.value }))} placeholder={vehicle.tireSize ?? 'e.g. 265/70R16'} className={inputCls} />
-          </div>
-          <div className="col-span-2">
-            <label className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-500 block mb-1">Position Replaced</label>
-            <div className="flex gap-2">
-              {['all', 'front', 'rear', 'driver front', 'passenger front', 'driver rear', 'passenger rear'].map(pos => (
-                <button
-                  key={pos}
-                  type="button"
-                  onClick={() => setTireDetails(d => ({ ...d, position: pos }))}
-                  className={`font-condensed text-[10px] tracking-widest uppercase px-3 py-1.5 rounded-lg border transition-colors ${
-                    tireDetails.position === pos
-                      ? 'bg-purple-900/30 border-purple-900/60 text-purple-300'
-                      : 'border-[#1e1e2e] text-gray-500 hover:text-white'
-                  }`}
+        {/* Type-specific fields */}
+        {type === 'oil_change' && (
+          <div className="grid grid-cols-2 gap-3 border-t border-line pt-4">
+            <Field label="Oil Type" htmlFor={fid('oil')} className="col-span-2">
+              <input id={fid('oil')} value={oilDetails.oilType} onChange={e => setOilDetails(d => ({ ...d, oilType: e.target.value }))} placeholder={vehicle.oilType ?? '5W-30'} className={inputCls} />
+            </Field>
+            <Field label="Filter Brand" htmlFor={fid('fbrand')}>
+              {vehicleFilters.length > 0 ? (
+                <select
+                  id={fid('fbrand')}
+                  value={oilDetails.filterBrand}
+                  onChange={e => {
+                    const brand  = e.target.value
+                    const number = vehicleFilters.find(f => f.brand === brand)?.number ?? ''
+                    setOilDetails(d => ({ ...d, filterBrand: brand, filterNumber: number }))
+                  }}
+                  className={inputCls}
                 >
-                  {pos === 'all' ? 'All 4' : pos}
-                </button>
-              ))}
+                  <option value="">Select brand…</option>
+                  {vehicleFilters.map(f => (
+                    <option key={f.brand} value={f.brand}>{f.brand}</option>
+                  ))}
+                  <option value="other">Other</option>
+                </select>
+              ) : (
+                <input id={fid('fbrand')} value={oilDetails.filterBrand} onChange={e => setOilDetails(d => ({ ...d, filterBrand: e.target.value }))} placeholder="Fram" className={inputCls} />
+              )}
+            </Field>
+            <Field label="Filter Number" htmlFor={fid('fnum')}>
+              <input id={fid('fnum')} value={oilDetails.filterNumber} onChange={e => setOilDetails(d => ({ ...d, filterNumber: e.target.value }))} placeholder="PH3614" className={inputCls} />
+            </Field>
+          </div>
+        )}
+
+        {type === 'tire_change' && (
+          <div className="grid grid-cols-2 gap-3 border-t border-line pt-4">
+            <Field label="Tire Brand" htmlFor={fid('tbrand')}>
+              <input id={fid('tbrand')} value={tireDetails.tireBrand} onChange={e => setTireDetails(d => ({ ...d, tireBrand: e.target.value }))} placeholder="Michelin" className={inputCls} />
+            </Field>
+            <Field label="Tire Size" htmlFor={fid('tsize')}>
+              <input id={fid('tsize')} value={tireDetails.tireSize} onChange={e => setTireDetails(d => ({ ...d, tireSize: e.target.value }))} placeholder={vehicle.tireSize ?? '265/70R16'} className={inputCls} />
+            </Field>
+            <div className="col-span-2 space-y-1.5">
+              <p id={fid('pos')} className={labelCls}>Tires Replaced</p>
+              <div role="radiogroup" aria-labelledby={fid('pos')} className="flex flex-wrap gap-2">
+                {TIRE_POSITIONS.map(pos => (
+                  <Chip
+                    key={pos.value}
+                    role="radio"
+                    selected={tireDetails.position === pos.value}
+                    onClick={() => setTireDetails(d => ({ ...d, position: pos.value }))}
+                    className="text-xs px-3"
+                  >
+                    {pos.label}
+                  </Chip>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="flex gap-3 pt-1">
-        <button type="submit" disabled={saving} className="flex-1 bg-red-700 hover:bg-red-600 disabled:opacity-50 rounded-xl py-3 font-condensed tracking-widest uppercase text-sm transition-colors">
-          {saving ? 'Saving…' : initial ? 'Save Changes' : 'Log Service'}
-        </button>
-        <button type="button" onClick={onCancel} className="px-5 rounded-xl border border-[#1e1e2e] font-condensed text-sm tracking-widest uppercase text-gray-500 hover:text-white transition-colors">
-          Cancel
-        </button>
-      </div>
-    </form>
+        {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+
+        <div className="flex gap-3 pt-1">
+          <Button type="submit" variant="primary" disabled={saving} className="flex-1">
+            {saving ? 'Saving…' : initial ? 'Save Changes' : 'Log Service'}
+          </Button>
+          <Button onClick={onCancel}>Cancel</Button>
+        </div>
+      </form>
+    </Panel>
   )
 }
 
@@ -261,68 +265,42 @@ function RecordRow({
   onEdit,
   onDelete,
   canEdit,
-}: { record: Maintenance; onEdit: () => void; onDelete: () => void; canEdit: boolean }) {
+}: { record: Maintenance; onEdit: () => void; onDelete: () => Promise<void>; canEdit: boolean }) {
   const { label, color, bg, border } = TYPE_META[record.type as ServiceType]
   const details = parseDetails(record.details)
   const oil  = details as OilChangeDetails
   const tire = details as TireChangeDetails
-  const [confirmDelete, setConfirmDelete] = useState(false)
 
+  const tirePos = TIRE_POSITIONS.find(p => p.value === tire.position)?.label
   const detailText =
     record.type === 'oil_change'  ? [oil.oilType, oil.filterBrand && oil.filterNumber ? `${oil.filterBrand} ${oil.filterNumber}` : oil.filterBrand].filter(Boolean).join(' · ')
-  : record.type === 'tire_change' ? [tire.tireSize, tire.tireBrand, tire.position && tire.position !== 'all' ? tire.position : tire.position === 'all' ? 'all 4' : ''].filter(Boolean).join(' · ')
+  : record.type === 'tire_change' ? [tire.tireSize, tire.tireBrand, tirePos].filter(Boolean).join(' · ')
   : null
 
   return (
-    <div className="flex items-start gap-3 py-3 border-b border-[#1e1e2e] last:border-0">
-      <span className={`font-condensed text-[10px] tracking-[0.15em] uppercase border rounded-md px-2 py-0.5 shrink-0 mt-0.5 ${bg} ${border} ${color}`}>
-        {label}
-      </span>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-baseline gap-3">
-          <span className="font-condensed text-sm text-white">
+    <li className="flex items-start gap-3 py-3">
+      <div className="flex-1 min-w-0 space-y-1">
+        {/* Line 1: type + date */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className={cn('font-condensed text-xs tracking-[0.1em] uppercase border rounded-md px-2 py-0.5', bg, border, color)}>
+            {label}
+          </span>
+          <span className="font-condensed text-base text-white whitespace-nowrap">
             {format(parseISO(record.date as string), 'MMM d, yyyy')}
           </span>
-          {record.odometer && (
-            <span className="font-condensed text-xs text-gray-600">
-              {Number(record.odometer).toLocaleString()} mi
-            </span>
-          )}
-          {record.cost && (
-            <span className="font-condensed text-xs text-gray-600">
-              ${Number(record.cost).toFixed(2)}
-            </span>
-          )}
         </div>
-        {detailText && (
-          <div className="font-condensed text-xs text-gray-500 mt-0.5">{detailText}</div>
+        {/* Line 2: odometer + cost */}
+        {(record.odometer || record.cost) && (
+          <div className="font-condensed text-sm text-gray-400 flex gap-3">
+            {record.odometer && <span>{Number(record.odometer).toLocaleString()} mi</span>}
+            {record.cost && <span>${Number(record.cost).toFixed(2)}</span>}
+          </div>
         )}
-        {record.notes && (
-          <div className="font-condensed text-xs text-gray-600 mt-0.5 italic">{record.notes}</div>
-        )}
+        {detailText && <div className="font-condensed text-sm text-gray-300">{detailText}</div>}
+        {record.notes && <div className="text-sm text-gray-400 italic">{record.notes}</div>}
       </div>
-      {canEdit && (
-        <div className="flex items-center gap-1 shrink-0">
-          <button onClick={onEdit} className="font-condensed text-[10px] tracking-widest uppercase text-gray-600 hover:text-white border border-[#1e1e2e] hover:border-gray-600 rounded-lg px-2 py-1 transition-colors">
-            Edit
-          </button>
-          {confirmDelete ? (
-            <>
-              <button onClick={onDelete} className="font-condensed text-[10px] tracking-widest uppercase text-red-400 border border-red-900/50 rounded-lg px-2 py-1 transition-colors">
-                Confirm
-              </button>
-              <button onClick={() => setConfirmDelete(false)} className="font-condensed text-[10px] tracking-widest uppercase text-gray-600 border border-[#1e1e2e] rounded-lg px-2 py-1 transition-colors">
-                ×
-              </button>
-            </>
-          ) : (
-            <button onClick={() => setConfirmDelete(true)} className="font-condensed text-[10px] tracking-widest uppercase text-gray-600 hover:text-red-400 border border-[#1e1e2e] hover:border-red-900/50 rounded-lg px-2 py-1 transition-colors">
-              Del
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+      {canEdit && <RowActions compact onEdit={onEdit} onDelete={onDelete} />}
+    </li>
   )
 }
 
@@ -341,6 +319,7 @@ export function MaintenanceLog({
   const [records, setRecords] = useState<Maintenance[]>(initialRecords)
   const [showForm, setShowForm]   = useState(false)
   const [editRecord, setEditRecord] = useState<Maintenance | null>(null)
+  const [error, setError] = useState('')
 
   const currentOdo = (() => {
     const withOdo = records.filter(r => r.odometer).map(r => Number(r.odometer))
@@ -349,7 +328,9 @@ export function MaintenanceLog({
   })()
 
   async function handleDelete(id: number) {
-    await fetch(`/api/maintenance/${id}`, { method: 'DELETE' })
+    setError('')
+    const res = await fetch(`/api/maintenance/${id}`, { method: 'DELETE' })
+    if (!res.ok) { setError("Couldn't delete that record. Try again."); return }
     setRecords(rs => rs.filter(r => r.id !== id))
   }
 
@@ -378,50 +359,41 @@ export function MaintenanceLog({
         <ServiceSummaryCard type="tire_change"   records={records} currentOdo={currentOdo} />
       </div>
 
-      {/* Add form */}
       {session && !showForm && !editRecord && (
-        <button
-          onClick={() => setShowForm(true)}
-          className="w-full border border-dashed border-[#1e1e2e] hover:border-red-900/50 rounded-xl py-3 font-condensed text-sm tracking-widest uppercase text-gray-600 hover:text-red-400 transition-colors"
-        >
+        <Button variant="secondary" size="lg" className="w-full border-dashed" onClick={() => setShowForm(true)}>
           + Log Service
-        </button>
+        </Button>
       )}
 
       {showForm && (
-        <ServiceForm
-          vehicle={vehicle}
-          onSave={handleSaved}
-          onCancel={() => setShowForm(false)}
-        />
+        <ServiceForm vehicle={vehicle} onSave={handleSaved} onCancel={() => setShowForm(false)} />
       )}
 
       {editRecord && (
-        <ServiceForm
-          vehicle={vehicle}
-          initial={editRecord}
-          onSave={handleSaved}
-          onCancel={() => setEditRecord(null)}
-        />
+        <ServiceForm vehicle={vehicle} initial={editRecord} onSave={handleSaved} onCancel={() => setEditRecord(null)} />
       )}
 
-      {/* Record list */}
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+
       {sorted.length === 0 ? (
-        <div className="text-center py-12 font-condensed text-sm tracking-widest uppercase text-gray-700">
-          No service records yet
-        </div>
+        <EmptyState
+          title="No service records yet"
+          body="Log oil changes, rotations and new tires to see when the next one is due."
+        />
       ) : (
-        <div className="bg-[#111118] border border-[#1e1e2e] rounded-2xl px-5 py-1">
-          {sorted.map(r => (
-            <RecordRow
-              key={r.id}
-              record={r}
-              canEdit={!!session}
-              onEdit={() => { setEditRecord(r); setShowForm(false) }}
-              onDelete={() => handleDelete(r.id)}
-            />
-          ))}
-        </div>
+        <Panel className="px-4 sm:px-5">
+          <ul className="divide-y divide-line">
+            {sorted.map(r => (
+              <RecordRow
+                key={r.id}
+                record={r}
+                canEdit={!!session}
+                onEdit={() => { setEditRecord(r); setShowForm(false) }}
+                onDelete={() => handleDelete(r.id)}
+              />
+            ))}
+          </ul>
+        </Panel>
       )}
     </div>
   )
