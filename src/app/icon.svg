@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0c0c0f"/>
+  <g transform="translate(0 -30)">
+    <!-- Track and fill share one circle: center (256,330), r=136 -->
+    <path d="M120 330 A136 136 0 0 1 392 330" fill="none" stroke="#262636" stroke-width="36" stroke-linecap="round"/>
+    <path d="M120 330 A136 136 0 0 1 343.4 225.8" fill="none" stroke="#dc2626" stroke-width="36" stroke-linecap="round"/>
+    <g stroke="#9ca3af" stroke-width="11" stroke-linecap="square" fill="none">
+      <path d="M134 382 H110 V426 H134 M110 404 H130"/>
+      <path d="M402 382 H378 V426 M378 404 H398"/>
+    </g>
+    <line x1="256" y1="330" x2="328" y2="244" stroke="#f3f4f6" stroke-width="16" stroke-linecap="round"/>
+    <circle cx="256" cy="330" r="22" fill="#f3f4f6"/>
+  </g>
+</svg>
