@@ -3,7 +3,7 @@ import { db } from '@/db'
 import { fillups, vehicles } from '@/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { calcDerived } from '@/lib/utils'
-import Papa from 'papaparse'
+import { parseFillupCsv } from '@/lib/csv'
 import { getOrCreateCurrentUser } from '@/lib/current-user'
 import { recalcVehicleFillups } from '@/lib/recalc'
 
@@ -33,39 +33,10 @@ export async function POST(req: NextRequest) {
     .limit(1)
   if (!ownedVehicle) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
 
-  const parsed = Papa.parse<Record<string, string>>(csv, {
-    header: true,
-    skipEmptyLines: true,
-    transformHeader: h => h.trim(),
-  })
-
-  const rows = parsed.data.map(r => {
-    const get = (...keys: string[]) =>
-      keys.map(k => r[k] ?? r[k.toLowerCase()] ?? '').find(v => v !== '') ?? ''
-
-    // Strip $ and commas (Apple Numbers exports odometer with commas, cost with $)
-    const clean = (v: string) => v.replace(/[$,]/g, '').trim()
-
-    // Normalise date to YYYY-MM-DD (handles both "Jun 8, 2012" and "2012-06-08")
-    const rawDate = get('Date')
-    let isoDate = ''
-    if (rawDate) {
-      const d = new Date(rawDate)
-      if (!isNaN(d.getTime())) {
-        isoDate = d.toISOString().split('T')[0]
-      }
-    }
-
-    return {
-      date:     isoDate,
-      odometer: clean(get('Odometer')),
-      cost:     clean(get('Cost')),
-      gallons:  clean(get('Gallons')),
-    }
-  }).filter(r => r.date && r.odometer)
-
-  // Odometer order, so the baseline (odometer-only) row seeds the right fill-up even when dates are out of order
-  rows.sort((a, b) => Number(a.odometer) - Number(b.odometer) || a.date.localeCompare(b.date))
+  // parseFillupCsv returns date order; re-sort by odometer so the baseline (odometer-only)
+  // row seeds the right fill-up even when dates are out of order
+  const rows = parseFillupCsv(csv)
+    .sort((a, b) => Number(a.odometer) - Number(b.odometer) || a.date.localeCompare(b.date))
 
   const existing = await db
     .select({ date: fillups.date, odometer: fillups.odometer })
