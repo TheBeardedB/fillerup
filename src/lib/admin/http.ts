@@ -15,8 +15,10 @@ export const notFound = () => NextResponse.json({ error: 'Not found' }, { status
 export const badRequest = (error: string) => NextResponse.json({ error }, { status: 400 })
 
 export function parseId(raw: string): number | null {
+  // Ids are Postgres int4 serials; anything else can't name a row.
+  if (!/^[1-9]\d{0,9}$/.test(raw)) return null
   const n = Number(raw)
-  return Number.isInteger(n) && n > 0 ? n : null
+  return n <= 2147483647 ? n : null
 }
 
 export async function readJson(req: Request): Promise<unknown> {

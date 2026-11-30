@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/db'
 import { createInvite, listInvites } from '@/lib/admin/service'
+import { UnknownUserError } from '@/lib/admin/errors'
 import { parseCreateInvite } from '@/lib/admin/validate'
 import { badRequest, getAdmin, notFound, publicUrl, readJson } from '@/lib/admin/http'
 
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
     // The raw token is only ever returned here; the database keeps its hash.
     return NextResponse.json({ id, url: publicUrl(`/invite/${token}`) }, { status: 201 })
   } catch (err) {
-    if (err instanceof Error && /no user/i.test(err.message)) return badRequest(err.message)
+    if (err instanceof UnknownUserError) return badRequest(err.message)
     throw err
   }
 }

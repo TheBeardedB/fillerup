@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { UnknownUserError } from '@/lib/admin/errors'
 
 const { getCurrentUser, svc } = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
@@ -55,8 +56,14 @@ describe('admin routes', () => {
 
   it('create for an unknown claim user is a 400', async () => {
     getCurrentUser.mockResolvedValue(admin)
-    svc.createInvite.mockRejectedValue(new Error('No user with id 99'))
+    svc.createInvite.mockRejectedValue(new UnknownUserError(99))
     expect((await invitesRoute.POST(json({ userId: 99 }))).status).toBe(400)
+  })
+
+  it('other create errors are not reported as bad input, even if they mention a user', async () => {
+    getCurrentUser.mockResolvedValue(admin)
+    svc.createInvite.mockRejectedValue(new Error('relation "no users" does not exist'))
+    await expect(invitesRoute.POST(json({}))).rejects.toThrow(/no users/)
   })
 
   it('revoke returns 404 when nothing was revoked', async () => {

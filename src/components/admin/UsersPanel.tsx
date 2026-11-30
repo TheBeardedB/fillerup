@@ -34,7 +34,7 @@ export function UsersPanel({ selfId }: { selfId: number }) {
             <Panel className="rounded-xl p-4 flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <p className="text-white truncate">
-                  {u.name ?? u.email ?? `User ${u.id}`}
+                  {u.name?.trim() || u.email || `User ${u.id}`}
                   {u.isAdmin && <span className="ml-2 font-condensed text-[11px] tracking-wider uppercase text-red-400">Admin</span>}
                   {u.disabledAt && <span className="ml-2 font-condensed text-[11px] tracking-wider uppercase text-gray-500">Disabled</span>}
                 </p>

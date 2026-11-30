@@ -4,6 +4,7 @@ import type { db as appDb } from '@/db'
 import { invites, users } from '@/db/schema'
 import { generateInviteToken } from '@/lib/identity/tokens'
 import { inviteStatus, type CreateInviteInput, type InviteStatus } from './validate'
+import { UnknownUserError } from './errors'
 
 type Db = typeof appDb
 
@@ -40,7 +41,7 @@ export async function createInvite(
 ): Promise<{ id: number; token: string }> {
   if (input.userId != null) {
     const [u] = await db.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).limit(1)
-    if (!u) throw new Error(`No user with id ${input.userId}`)
+    if (!u) throw new UnknownUserError(input.userId)
   }
   const { token, tokenHash } = generateInviteToken()
   const expiresAt = new Date(now.getTime() + input.expiresInDays * 24 * 60 * 60 * 1000)
