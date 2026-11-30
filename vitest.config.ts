@@ -12,5 +12,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // DB-backed suites share one TEST_DATABASE_URL and truncate it; run files serially then.
+    fileParallelism: !process.env.TEST_DATABASE_URL,
   },
 })

@@ -31,15 +31,18 @@ const client = new pg.Client({ connectionString: process.env.DATABASE_URL })
 await client.connect()
 try {
   await client.query('BEGIN')
-  const { rowCount } = await client.query('UPDATE users SET is_admin = true WHERE id = $1', [userId])
+  const { rowCount } = await client.query('SELECT 1 FROM users WHERE id = $1', [userId])
   if (rowCount === 0) throw new Error(`no user with id ${userId}`)
 
+  // Once claimed, startup must not touch the user again (e.g. re-grant a revoked admin role).
   const { rows } = await client.query('SELECT count(*)::int AS n FROM accounts WHERE user_id = $1', [userId])
   if (fromEnv && rows[0].n > 0) {
     await client.query('COMMIT')
     console.log(`admin-claim: user ${userId} already has a linked account; nothing to do. Remove BOOTSTRAP_CLAIM_USER_ID.`)
     process.exit(0)
   }
+
+  await client.query('UPDATE users SET is_admin = true WHERE id = $1', [userId])
 
   // Only the newest claim link works; earlier ones (e.g. from previous restarts) are revoked.
   await client.query(
