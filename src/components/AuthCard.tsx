@@ -19,6 +19,11 @@ export function AuthCard({ subtitle, children }: { subtitle: string; children: R
         </div>
 
         {children}
+
+        <p className="relative text-xs text-gray-500 space-x-3">
+          <a href="/privacy" className="hover:text-gray-300">Privacy</a>
+          <a href="/terms" className="hover:text-gray-300">Terms</a>
+        </p>
       </div>
     </div>
   )
