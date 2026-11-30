@@ -75,6 +75,9 @@ Rules:
 3. Only the creator can invite and remove members.
 4. The creator cannot leave while other members remain. The creator can remove them instead. (Claude's call: this avoids a transfer step.)
 5. An unknown or inaccessible car returns 404, as today.
+6. The "cannot delete the only vehicle" guard counts cars in the garage, not cars per user. (Claude's call.)
+7. A disabled member stays in the garage. Their cars stay too. (Claude's call.)
+8. An admin can remove any member from any garage. This covers a disabled creator. (Claude's call.)
 
 ## Flows
 
@@ -90,6 +93,7 @@ Rules:
 3. Move cars where `vehicles.user_id` is that person to the new garage.
 4. Clear `active_vehicle_id` for remaining members who pointed at a moved car.
 Fill-ups other members logged on a moved car go with the car.
+A person who brought no cars gets an empty garage. The existing "add your first car" flow handles it.
 
 **Active car.** "Set as active" writes `users.active_vehicle_id`. The entry and import pages read it. If it is null or points outside the garage, they fall back to the first car.
 
@@ -107,7 +111,8 @@ If any car has a null `user_id`, the migration stops with an error. Production h
 
 ## Other places that change
 
-- Admin users list: `vehicleCount` counts cars by `vehicles.user_id`. It keeps that meaning.
+- Admin users list: `vehicleCount` counts cars by `vehicles.user_id`. It keeps that meaning. The list also shows each user's garage. (Claude's call.)
+- Admin invites panel: garage invites appear with a "Garage" label. Admins can revoke them. (Claude's call.)
 - `recalcVehicleFillups` locks the vehicle row. Leave and join must take the same lock order.
 - `src/db/seed.ts` must create a garage.
 
