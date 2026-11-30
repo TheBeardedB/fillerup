@@ -13,7 +13,7 @@ vi.mock('next/headers', () => ({
 let repo: FakeRepo
 vi.mock('@/lib/identity/repo', () => ({ get drizzleIdentityRepo() { return repo } }))
 
-import { authOptions } from '../auth'
+import { authOptions, buildProviders } from '../auth'
 const cb = authOptions.callbacks!
 
 const ghAccount = { provider: 'github', providerAccountId: '12553295', type: 'oauth' } as any
@@ -63,4 +63,25 @@ describe('NextAuth callbacks', () => {
     await expect(cb.jwt!({ token: { userId: u.id } } as any)).rejects.toThrow()
     await expect(cb.jwt!({ token: { userId: 999 } } as any)).rejects.toThrow()
   })
+})
+
+describe('buildProviders', () => {
+  const base = { GITHUB_ID: 'g', GITHUB_SECRET: 's' } as unknown as NodeJS.ProcessEnv
+  it('has only GitHub when Google is not configured', () => {
+    expect(buildProviders(base).map(p => p.id)).toEqual(['github'])
+    expect(buildProviders({ ...base, GOOGLE_CLIENT_ID: 'id' }).map(p => p.id)).toEqual(['github'])
+  })
+  it('adds Google when both Google credentials are set', () => {
+    expect(buildProviders({ ...base, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'sec' }).map(p => p.id))
+      .toEqual(['github', 'google'])
+  })
+})
+
+it('a Google sign-in goes through the same invite path as GitHub', async () => {
+  repo.addInvite({ tokenHash: hashToken('g-tok') })
+  jar.set('fu_invite', 'g-tok')
+  const google = { provider: 'google', providerAccountId: '1098765', type: 'oauth' } as any
+  expect(await cb.signIn!({ user, account: google } as any)).toBe(true)
+  expect(await cb.signIn!({ user, account: { ...google, providerAccountId: 'other' } } as any))
+    .toBe('/login?error=NotInvited')
 })

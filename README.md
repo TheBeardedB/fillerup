@@ -22,6 +22,8 @@ Fill in `.env.local`:
 |---|---|
 | `GITHUB_ID` | GitHub → Settings → Developer settings → OAuth Apps → New OAuth App. Set callback URL to `http://localhost:3000/api/auth/callback/github` |
 | `GITHUB_SECRET` | Generated alongside the Client ID above |
+| `GOOGLE_CLIENT_ID` | Optional: Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web). Redirect URI `http://localhost:3000/api/auth/callback/google`. Google sign-in appears only when both Google vars are set |
+| `GOOGLE_CLIENT_SECRET` | Optional: generated alongside the Google client ID |
 | `LEGACY_OWNER_EMAIL` | Optional: email that should auto-claim existing pre-user-scoped vehicles |
 | `NEXTAUTH_SECRET` | Run `openssl rand -base64 32` |
 | `NEXTAUTH_URL` | `http://localhost:3000` for local dev |
@@ -60,6 +62,8 @@ In Railway → your app service → Variables:
 |---|---|
 | `GITHUB_ID` | From your GitHub OAuth App (update callback URL to your Railway domain: `https://your-app.railway.app/api/auth/callback/github`) |
 | `GITHUB_SECRET` | From your GitHub OAuth App |
+| `GOOGLE_CLIENT_ID` | Optional: Google OAuth client; add redirect URI `https://your-app.railway.app/api/auth/callback/google` |
+| `GOOGLE_CLIENT_SECRET` | Optional: from the same Google OAuth client |
 | `LEGACY_OWNER_EMAIL` | Optional: email that should auto-claim existing pre-user-scoped vehicles |
 | `NEXTAUTH_SECRET` | Run `openssl rand -base64 32` |
 | `NEXTAUTH_URL` | `https://your-app.railway.app` |
