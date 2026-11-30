@@ -18,6 +18,8 @@ jobs:
 
       - run: npm ci
 
+      - run: npm test
+
       - run: npm run build
         env:
           # Build-time env vars — dummy values are sufficient for type checking
