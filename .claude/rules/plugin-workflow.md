@@ -70,13 +70,13 @@ Address its findings before you continue. Do not silence it.
 
 ## 7. Ship
 
-1. Commit when the user asks, or at a checkpoint in work the user started.
-   A checkpoint is a finished plan task, or a self-contained step, with its tests passing.
-   Commit each checkpoint on its own, on a feature branch, and say so in the reply.
-   Push only after the user agrees.
-2. If the current branch is the default branch, create a branch first.
-3. Review the PR as the "Pull requests" steps in CLAUDE.md say.
-4. Run `humanizer` on the PR title and body before you post them.
+1. If the current branch is the default branch, create a branch first.
+2. Commit when the user asks, or at a checkpoint while you carry out a written plan.
+   A checkpoint is a finished plan task with its tests passing.
+   Commit each checkpoint on its own and name the commit in the reply.
+3. Push only when the user asks.
+4. Review the PR as the "Pull requests" steps in CLAUDE.md say.
+5. Run `humanizer` on the PR title and body before you post them.
 
 Do not run `humanizer` on code, code comments, commit subjects or command output.
 
