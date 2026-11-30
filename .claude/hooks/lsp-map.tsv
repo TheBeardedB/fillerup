@@ -1,0 +1,13 @@
+# plugin	language-server binary	marker files (comma-separated globs)	install hint
+typescript-lsp	typescript-language-server	package.json,tsconfig.json	npm install -g --prefix ~/.local typescript@5 typescript-language-server (use @5.3.0 on Node below 22.22.2)
+pyright-lsp	pyright-langserver	pyproject.toml,setup.py,requirements.txt	npm install -g --prefix ~/.local pyright
+gopls-lsp	gopls	go.mod	go install golang.org/x/tools/gopls@latest
+rust-analyzer-lsp	rust-analyzer	Cargo.toml	rustup component add rust-analyzer
+clangd-lsp	clangd	CMakeLists.txt,compile_commands.json	install clangd from your OS package manager
+jdtls-lsp	jdtls	pom.xml,build.gradle	install jdtls from your OS package manager
+kotlin-lsp	kotlin-lsp	build.gradle.kts	see github.com/Kotlin/kotlin-lsp
+csharp-lsp	csharp-ls	*.csproj,*.sln	dotnet tool install --global csharp-ls
+php-lsp	intelephense	composer.json	npm install -g --prefix ~/.local intelephense
+ruby-lsp	ruby-lsp	Gemfile	gem install ruby-lsp
+swift-lsp	sourcekit-lsp	Package.swift	install the Swift toolchain
+lua-lsp	lua-language-server	.luarc.json	install lua-language-server from your OS package manager

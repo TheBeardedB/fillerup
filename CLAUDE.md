@@ -49,11 +49,11 @@ Fillerup is a fuel economy and maintenance tracker. The design goal is always ma
 ## Pull requests
 
 1. Ask before you push or open a PR.
-2. Check Graphify's review on the PR's current head commit.
-3. Triage every finding, including the unconfirmed ones. Fix the real ones and explain the rest.
-4. If the connector shows fewer findings than the run, ask the person to paste the full list from the Graphify run page.
-5. If Graphify is out of reviews, run a self review with the `code-review` skill. Triage its findings the same way.
-6. Tell the person which review the PR got.
+2. Run `/pr-review-toolkit:review-pr` on the PR's current head commit.
+3. If Graphify ran a review on that commit, read its findings too. Do not wait for one or ask for one.
+4. If the Graphify connector shows fewer findings than its run, ask the person to paste the full list from the run page.
+5. Triage every finding, including the unconfirmed ones. Fix the real ones and explain the rest.
+6. Tell the person which reviews the PR got.
 7. Call a PR ready to merge only after its findings are triaged.
 
 ## After a merge
@@ -82,3 +82,7 @@ The person is an experienced developer. Ask clarifying questions before you answ
 - Call the same thing by the same word every time.
 - Use plain words. Avoid idioms, jargon and more than three nouns in a row.
 - Give exact numbers: "in 2 hours", not "soon".
+
+## Plugin workflow
+
+The routing rules live in `.claude/rules/plugin-workflow.md`. Claude loads them every session.
