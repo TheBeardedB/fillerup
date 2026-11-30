@@ -39,6 +39,7 @@ Today each car belongs to one user through `vehicles.user_id`.
 | Cars on leave or removal | The person takes the cars they own. The owner is whoever added the car, before or after joining. |
 | Who a creator can invite | Existing users only. |
 | How a garage invite arrives | Inside the app, not by link or email. |
+| How the creator finds a person | Picks from a list of all active users. |
 | Changing a car's owner | The owner can assign the car to another member. |
 | Build approach | New tables and one access helper. The goal is maintainability. |
 
@@ -88,7 +89,7 @@ Rules:
 
 **Creating users.** Every path that creates a user also creates their garage and membership in one transaction. Today that path is `redeemInvite` in `src/lib/identity/repo.ts`.
 
-**Garage invite.** The creator types the person's email on the garage page. The app matches it against every linked sign-in email in `accounts`. If it matches an active user, the app creates a `garage_invites` row. The creator always sees the same reply: "If that person has an account, they will see your invite." (Claude's call: a different reply would reveal who has an account.)
+**Garage invite.** The creator picks a person from a list on the garage page. The list shows every active user who is not already a member or invited. Each entry shows the user's name, or their email when the name is empty. The app creates a `garage_invites` row. (Owner's decision: the user set is small, so a list is fine.)
 
 **Joining.** The invited user sees pending invites on their garage page. Accepting moves their cars to the shared garage. Their old garage and membership row are deleted. If their current garage has other members, they must leave it first. Declining deletes the invite. The creator can cancel a pending invite.
 
