@@ -47,13 +47,18 @@ export const authOptions: NextAuthOptions = {
       return true
     },
 
+    // Runs on sign-in (with `account`) and on every session read. Re-checking the user each
+    // time means a disabled user, or a token minted before user ids were in the session, is
+    // rejected; next-auth then clears the session cookie. It also keeps isAdmin current.
     async jwt({ token, account }) {
-      if (account) {
-        const linked = await drizzleIdentityRepo.findAccount(account.provider, account.providerAccountId)
-        const user = linked ? await drizzleIdentityRepo.getUser(linked.userId) : null
-        token.userId = user?.id
-        token.isAdmin = user?.isAdmin ?? false
-      }
+      const userId = account
+        ? (await drizzleIdentityRepo.findAccount(account.provider, account.providerAccountId))?.userId
+        : token.userId
+      if (typeof userId !== 'number') throw new Error('Session has no user id')
+      const user = await drizzleIdentityRepo.getUser(userId)
+      if (!user || user.disabledAt) throw new Error('User is missing or disabled')
+      token.userId = user.id
+      token.isAdmin = user.isAdmin
       return token
     },
 

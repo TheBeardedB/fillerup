@@ -13,7 +13,8 @@ import pg from 'pg'
 
 const args = process.argv.slice(2)
 const fromEnv = args.includes('--from-env')
-const idArg = fromEnv ? process.env.BOOTSTRAP_CLAIM_USER_ID : args[args.indexOf('--user-id') + 1]
+const idIdx = args.indexOf('--user-id')
+const idArg = fromEnv ? process.env.BOOTSTRAP_CLAIM_USER_ID : (idIdx >= 0 ? args[idIdx + 1] : undefined)
 
 if (!idArg) {
   if (fromEnv) process.exit(0)
@@ -39,6 +40,12 @@ try {
     console.log(`admin-claim: user ${userId} already has a linked account; nothing to do. Remove BOOTSTRAP_CLAIM_USER_ID.`)
     process.exit(0)
   }
+
+  // Only the newest claim link works; earlier ones (e.g. from previous restarts) are revoked.
+  await client.query(
+    'UPDATE invites SET revoked_at = now() WHERE user_id = $1 AND used_at IS NULL AND revoked_at IS NULL',
+    [userId],
+  )
 
   const token = randomBytes(32).toString('base64url')
   const tokenHash = createHash('sha256').update(token).digest('hex')

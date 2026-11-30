@@ -48,8 +48,19 @@ describe('NextAuth callbacks', () => {
     expect(await cb.signIn!({ user, account: ghAccount } as any)).toBe('/account?error=AlreadyLinked')
   })
 
-  it('jwt leaves an existing token alone between requests', async () => {
-    const token = { userId: 3, isAdmin: false }
-    expect(await cb.jwt!({ token } as any)).toBe(token)
+  it('jwt refreshes isAdmin from the database between requests', async () => {
+    const u = repo.addUser({ isAdmin: false })
+    const token = await cb.jwt!({ token: { userId: u.id, isAdmin: true } } as any)
+    expect(token).toEqual({ userId: u.id, isAdmin: false })
+  })
+
+  it('jwt rejects a pre-migration token with no userId', async () => {
+    await expect(cb.jwt!({ token: { email: 'owner@example.com' } } as any)).rejects.toThrow()
+  })
+
+  it('jwt rejects a token for a disabled or missing user', async () => {
+    const u = repo.addUser({ disabledAt: new Date('2026-11-01') })
+    await expect(cb.jwt!({ token: { userId: u.id } } as any)).rejects.toThrow()
+    await expect(cb.jwt!({ token: { userId: 999 } } as any)).rejects.toThrow()
   })
 })
