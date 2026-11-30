@@ -10,7 +10,7 @@ Today each car belongs to one user through `vehicles.user_id`.
 ## Goals
 
 1. Members of one garage see, log and edit every car in it.
-2. The garage creator invites existing users with a single-use link.
+2. The garage creator invites existing users inside the app. No link or email is sent.
 3. An existing user who joins brings their cars into the shared garage.
 4. A person who leaves or is removed takes the cars they own.
 5. A car's owner can give it to another member of the garage.
@@ -19,7 +19,7 @@ Today each car belongs to one user through `vehicles.user_id`.
 
 ## Non-goals
 
-- Garage invites for people without an account. Only an admin invite creates an account.
+- Garage invites for people without an account. Only an admin invite link creates an account.
 - Sharing a single car with someone outside the household.
 - Roles beyond "creator" and "member".
 - Membership in more than one garage at a time.
@@ -38,6 +38,7 @@ Today each car belongs to one user through `vehicles.user_id`.
 | Existing cars on join | Merge into the shared garage. |
 | Cars on leave or removal | The person takes the cars they own. The owner is whoever added the car, before or after joining. |
 | Who a creator can invite | Existing users only. |
+| How a garage invite arrives | Inside the app, not by link or email. |
 | Changing a car's owner | The owner can assign the car to another member. |
 | Build approach | New tables and one access helper. The goal is maintainability. |
 
@@ -61,7 +62,7 @@ Changed tables:
 - `vehicles.is_active`: removed.
 - `users.active_vehicle_id`: FK `vehicles`, on delete set null. It replaces `is_active`.
 - `fillups.created_by` and `maintenance.created_by`: FK `users`, nullable. Old rows stay null.
-- `invites.garage_id`: FK `garages`, nullable. A set value makes it a garage invite.
+- `garage_invites`: `id`, `garage_id` (FK `garages`, cascade), `invited_user_id` (FK `users`), `invited_by` (FK `users`), `created_at`. Unique on (`garage_id`, `invited_user_id`). Accepting or declining deletes the row. The sign-up `invites` table does not change.
 
 ## Access rules
 
@@ -87,9 +88,9 @@ Rules:
 
 **Creating users.** Every path that creates a user also creates their garage and membership in one transaction. Today that path is `redeemInvite` in `src/lib/identity/repo.ts`.
 
-**Garage invite.** The creator makes a link on the garage page. The link reuses the `invites` table with `garage_id` set. Sign-in never redeems a garage invite. A person without an account who opens it sees "You need an account first." (Owner's decision.)
+**Garage invite.** The creator types the person's email on the garage page. The app matches it against every linked sign-in email in `accounts`. If it matches an active user, the app creates a `garage_invites` row. The creator always sees the same reply: "If that person has an account, they will see your invite." (Claude's call: a different reply would reveal who has an account.)
 
-**Joining.** A signed-in user opens the garage invite and confirms. A signed-out user signs in first. Their cars move to the shared garage. Their old garage and membership row are deleted. If their current garage has other members, they must leave it first.
+**Joining.** The invited user sees pending invites on their garage page. Accepting moves their cars to the shared garage. Their old garage and membership row are deleted. If their current garage has other members, they must leave it first. Declining deletes the invite. The creator can cancel a pending invite.
 
 **Leave or removal.** In one transaction:
 1. Create a new garage for the person.
@@ -118,7 +119,6 @@ If any car has a null `user_id`, the migration stops with an error. Production h
 ## Other places that change
 
 - Admin users list: `vehicleCount` counts cars by `vehicles.user_id`. It keeps that meaning. The list also shows each user's garage. (Claude's call.)
-- Admin invites panel: garage invites appear with a "Garage" label. Admins can revoke them. (Claude's call.)
 - `recalcVehicleFillups` locks the vehicle row. Leave and join must take the same lock order.
 - `src/db/seed.ts` must create a garage.
 
