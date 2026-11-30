@@ -58,12 +58,26 @@ export function Nav() {
         </div>
 
         {session ? (
-          <button
-            onClick={() => signOut({ callbackUrl: '/login' })}
-            className="min-h-[44px] px-2 font-condensed text-xs tracking-wider uppercase text-gray-400 hover:text-red-400 transition-colors whitespace-nowrap"
-          >
-            Sign Out
-          </button>
+          <div className="flex items-center gap-1">
+            {session.user?.isAdmin && (
+              <Link
+                href="/admin"
+                aria-current={isActivePath(path, '/admin') ? 'page' : undefined}
+                className={cn(
+                  'min-h-[44px] inline-flex items-center px-2 font-condensed text-xs tracking-wider uppercase transition-colors whitespace-nowrap',
+                  isActivePath(path, '/admin') ? 'text-white' : 'text-gray-400 hover:text-white',
+                )}
+              >
+                Admin
+              </Link>
+            )}
+            <button
+              onClick={() => signOut({ callbackUrl: '/login' })}
+              className="min-h-[44px] px-2 font-condensed text-xs tracking-wider uppercase text-gray-400 hover:text-red-400 transition-colors whitespace-nowrap"
+            >
+              Sign Out
+            </button>
+          </div>
         ) : (
           path !== '/login' && (
             <Link
