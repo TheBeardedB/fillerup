@@ -65,7 +65,8 @@ describe.skipIf(!url)('admin service', () => {
       { userId: 1, provider: 'github', providerAccountId: '1', lastUsedAt: new Date('2026-11-30T00:00:00Z') },
       { userId: 1, provider: 'google', providerAccountId: 'g', lastUsedAt: new Date('2026-11-29T00:00:00Z') },
     ])
-    await db.insert(schema.vehicles).values([{ userId: 1, name: 'A' }, { userId: 1, name: 'B' }])
+    const [g] = await db.insert(schema.garages).values({ createdBy: 1 }).returning()
+    await db.insert(schema.vehicles).values([{ userId: 1, garageId: g.id, name: 'A' }, { userId: 1, garageId: g.id, name: 'B' }])
     const [u] = await listUsers(db)
     expect(u).toEqual(expect.objectContaining({
       id: 1, name: 'Admin', isAdmin: true, vehicleCount: 2,
@@ -75,7 +76,8 @@ describe.skipIf(!url)('admin service', () => {
 
   it('setUserDisabled toggles disabled_at and keeps data', async () => {
     const [{ id }] = await db.insert(schema.users).values({ name: 'X' }).returning()
-    await db.insert(schema.vehicles).values({ userId: id, name: 'V' })
+    const [g] = await db.insert(schema.garages).values({ createdBy: id }).returning()
+    await db.insert(schema.vehicles).values({ userId: id, garageId: g.id, name: 'V' })
     expect(await setUserDisabled(db, id, true, now)).toBe(true)
     expect((await listUsers(db)).find((u: any) => u.id === id)!.disabledAt).toEqual(now)
     expect(await setUserDisabled(db, id, false, now)).toBe(true)

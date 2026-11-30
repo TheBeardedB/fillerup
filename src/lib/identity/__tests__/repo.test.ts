@@ -40,7 +40,8 @@ describe.skipIf(!url)('drizzle identity repo', () => {
   it('claim invite attaches to existing user and keeps vehicles', async () => {
     const repo = createIdentityRepo(db as any)
     const [owner] = await db.insert(schema.users).values({ email: 'o@example.com', name: 'O' }).returning()
-    await db.insert(schema.vehicles).values({ userId: owner.id, name: 'Truck' })
+    const [g] = await db.insert(schema.garages).values({ createdBy: owner.id }).returning()
+    await db.insert(schema.vehicles).values({ userId: owner.id, garageId: g.id, name: 'Truck' })
     await db.insert(schema.invites).values({ tokenHash: 'b'.repeat(64), userId: owner.id, expiresAt: future })
     const r = await repo.redeemInvite('b'.repeat(64), { provider: 'github', providerAccountId: '123', email: null, name: null }, now)
     expect(r).toEqual({ userId: owner.id, claim: true })
