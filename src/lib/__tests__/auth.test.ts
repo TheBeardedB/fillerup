@@ -103,3 +103,11 @@ it('a non-https provider photo is dropped', async () => {
   await cb.signIn!({ user: { ...user, image: 'http://insecure/u.png' }, account: ghAccount } as any)
   expect(repo.accounts[0].image).toBeNull()
 })
+
+it('signing out clears a pending link or invite', async () => {
+  jar.set('fu_link', makeLinkCookie(1, new Date()))
+  jar.set('fu_invite', 'tok')
+  await authOptions.events!.signOut!({ token: {} } as any)
+  expect(jar.has('fu_link')).toBe(false)
+  expect(jar.has('fu_invite')).toBe(false)
+})

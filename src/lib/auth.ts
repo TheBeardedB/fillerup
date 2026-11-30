@@ -81,6 +81,13 @@ export const authOptions: NextAuthOptions = {
       return session
     },
   },
+  events: {
+    // A pending link or invite must not outlive the session that started it: otherwise the
+    // next person to sign in on this browser within 10 minutes would be attached to this user.
+    async signOut() {
+      clearFlowCookies()
+    },
+  },
   pages: {
     signIn:  '/login',
     error:   '/login',
