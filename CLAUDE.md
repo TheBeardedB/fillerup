@@ -82,3 +82,7 @@ The person is an experienced developer. Ask clarifying questions before you answ
 - Call the same thing by the same word every time.
 - Use plain words. Avoid idioms, jargon and more than three nouns in a row.
 - Give exact numbers: "in 2 hours", not "soon".
+
+## Plugin workflow
+
+The routing rules live in `.claude/rules/plugin-workflow.md`. Claude loads them every session.
