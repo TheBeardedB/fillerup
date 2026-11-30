@@ -10,16 +10,16 @@ Today each car belongs to one user through `vehicles.user_id`.
 ## Goals
 
 1. Members of one garage see, log and edit every car in it.
-2. The garage creator invites people with a single-use link.
-3. A new person can sign up and join the garage with the same link.
-4. An existing user who joins brings their cars into the shared garage.
-5. A person who leaves or is removed takes the cars they own.
-6. A car's owner can give it to another member of the garage.
-7. Each member picks their own active car.
-8. New fill-ups and service records show who added them.
+2. The garage creator invites existing users with a single-use link.
+3. An existing user who joins brings their cars into the shared garage.
+4. A person who leaves or is removed takes the cars they own.
+5. A car's owner can give it to another member of the garage.
+6. Each member picks their own active car.
+7. New fill-ups and service records show who added them.
 
 ## Non-goals
 
+- Garage invites for people without an account. Only an admin invite creates an account.
 - Sharing a single car with someone outside the household.
 - Roles beyond "creator" and "member".
 - Membership in more than one garage at a time.
@@ -37,6 +37,7 @@ Today each car belongs to one user through `vehicles.user_id`.
 | Use case | Household sharing cars. |
 | Existing cars on join | Merge into the shared garage. |
 | Cars on leave or removal | The person takes the cars they own. The owner is whoever added the car, before or after joining. |
+| Who a creator can invite | Existing users only. |
 | Changing a car's owner | The owner can assign the car to another member. |
 | Build approach | New tables and one access helper. The goal is maintainability. |
 
@@ -86,9 +87,9 @@ Rules:
 
 **Creating users.** Every path that creates a user also creates their garage and membership in one transaction. Today that path is `redeemInvite` in `src/lib/identity/repo.ts`.
 
-**Garage invite, new person.** The creator makes a link on the garage page. The link reuses the `invites` table and `/invite/[token]`. On sign-up the new user joins that garage instead of getting a new one. (Claude's call: the owner did not object. A creator can now bring a new person into the app without an admin.)
+**Garage invite.** The creator makes a link on the garage page. The link reuses the `invites` table with `garage_id` set. Sign-in never redeems a garage invite. A person without an account who opens it sees "You need an account first." (Owner's decision.)
 
-**Garage invite, existing user.** The signed-in user opens the link and confirms. Their cars move to the shared garage. Their old garage and membership row are deleted. If their current garage has other members, they must leave it first.
+**Joining.** A signed-in user opens the garage invite and confirms. A signed-out user signs in first. Their cars move to the shared garage. Their old garage and membership row are deleted. If their current garage has other members, they must leave it first.
 
 **Leave or removal.** In one transaction:
 1. Create a new garage for the person.
