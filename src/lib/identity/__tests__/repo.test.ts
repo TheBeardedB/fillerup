@@ -37,6 +37,16 @@ describe.skipIf(!url)('drizzle identity repo', () => {
     expect(await db.select().from(schema.accounts)).toHaveLength(1)
   })
 
+  it('redeemInvite creates a garage for a new user', async () => {
+    const repo = createIdentityRepo(db as any)
+    await db.insert(schema.invites).values({ tokenHash: 'c'.repeat(64), expiresAt: future })
+    const r = await repo.redeemInvite('c'.repeat(64), { provider: 'google', providerAccountId: 'g-3', email: null, name: 'New' }, now)
+    const garages = await db.select().from(schema.garages)
+    expect(garages).toEqual([expect.objectContaining({ createdBy: r!.userId })])
+    expect(await db.select().from(schema.garageMembers))
+      .toEqual([expect.objectContaining({ userId: r!.userId, garageId: garages[0].id })])
+  })
+
   it('claim invite attaches to existing user and keeps vehicles', async () => {
     const repo = createIdentityRepo(db as any)
     const [owner] = await db.insert(schema.users).values({ email: 'o@example.com', name: 'O' }).returning()
