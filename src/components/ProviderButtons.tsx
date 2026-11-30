@@ -1,21 +1,12 @@
 'use client'
-import { useEffect, useState } from 'react'
-import { getProviders, signIn } from 'next-auth/react'
-import { PROVIDERS } from '@/lib/providers'
+import { signIn } from 'next-auth/react'
+import { PROVIDERS, type ProviderId } from '@/lib/providers'
 
-export function ProviderButtons({ callbackUrl = '/' }: { callbackUrl?: string }) {
-  // Only show providers the server has configured (e.g. Google before its keys are set).
-  const [enabled, setEnabled] = useState<Set<string> | null>(null)
-  useEffect(() => {
-    getProviders()
-      .then(p => setEnabled(new Set(Object.keys(p ?? {}))))
-      .catch(() => setEnabled(new Set(['github'])))
-  }, [])
-
-  const shown = enabled ? PROVIDERS.filter(p => enabled.has(p.id)) : []
+// `providers` comes from the server (configuredProviders), so the buttons are in the first render.
+export function ProviderButtons({ providers, callbackUrl = '/' }: { providers: ProviderId[]; callbackUrl?: string }) {
   return (
-    <div className="relative space-y-3 min-h-[52px]" aria-busy={enabled === null}>
-      {shown.map(p => (
+    <div className="relative space-y-3">
+      {PROVIDERS.filter(p => providers.includes(p.id)).map(p => (
         <button
           key={p.id}
           onClick={() => signIn(p.id, { callbackUrl })}
