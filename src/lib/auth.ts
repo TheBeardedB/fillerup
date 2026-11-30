@@ -1,5 +1,6 @@
 import type { NextAuthOptions } from 'next-auth'
 import GithubProvider from 'next-auth/providers/github'
+import GoogleProvider from 'next-auth/providers/google'
 import { cookies } from 'next/headers'
 import { resolveSignIn } from '@/lib/identity/resolve'
 import { drizzleIdentityRepo } from '@/lib/identity/repo'
@@ -18,13 +19,20 @@ function clearFlowCookies() {
   }
 }
 
+// GitHub is always on. Other providers switch on when their credentials are set, so a
+// deploy can ship before the OAuth client exists. All of them share the same signIn path.
+export function buildProviders(env: NodeJS.ProcessEnv = process.env): NextAuthOptions['providers'] {
+  const providers: NextAuthOptions['providers'] = [
+    GithubProvider({ clientId: env.GITHUB_ID!, clientSecret: env.GITHUB_SECRET! }),
+  ]
+  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {
+    providers.push(GoogleProvider({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }))
+  }
+  return providers
+}
+
 export const authOptions: NextAuthOptions = {
-  providers: [
-    GithubProvider({
-      clientId:     process.env.GITHUB_ID!,
-      clientSecret: process.env.GITHUB_SECRET!,
-    }),
-  ],
+  providers: buildProviders(),
   callbacks: {
     // Every provider goes through the same decision; see src/lib/identity/resolve.ts.
     async signIn({ user, account }) {

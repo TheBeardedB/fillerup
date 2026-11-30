@@ -1,7 +1,8 @@
-// Sign-in providers shown on /login and /join. Later providers are appended here
-// and in authOptions.providers.
+// Sign-in providers shown on /login and /join, in display order. Each is shown only if
+// the server has it configured (see buildProviders in src/lib/auth.ts).
 export const PROVIDERS = [
   { id: 'github', label: 'GitHub' },
+  { id: 'google', label: 'Google' },
 ] as const
 
 export type ProviderId = (typeof PROVIDERS)[number]['id']
