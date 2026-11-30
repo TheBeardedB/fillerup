@@ -13,7 +13,7 @@ Pick one class before the first tool call. Then follow its route.
 | Question | No file changes wanted | Answer directly. Use Context7 for library facts. |
 | Small change | Under 30 changed lines, clear spec, 1 file | `ponytail` → edit → verify. Skip brainstorming and plans. |
 | Feature | New behavior or more than 1 file | `superpowers:brainstorming` → `mattpocock-skills:grilling` → `superpowers:writing-plans` → `superpowers:test-driven-development` with `ponytail` |
-| Spec or tickets | "Write a spec", "split into tickets" | `mattpocock-skills:to-spec` or `mattpocock-skills:to-tickets` |
+| Spec or tickets | "Write a spec", "split into tickets" | Tell the user to type `/mattpocock-skills:to-spec` or `/mattpocock-skills:to-tickets`. Claude cannot invoke these skills. |
 | Bug | Wrong output, failure, crash | `superpowers:systematic-debugging` → regression test → fix with `ponytail` |
 | Slow code | Performance regression | `mattpocock-skills:diagnosing-bugs` |
 | Refactor | Same behavior, better structure | `mattpocock-skills:codebase-design` → `ponytail` → `pr-review-toolkit:code-simplifier` agent |
@@ -55,8 +55,9 @@ Never write an API call from memory when its version matters.
 
 ## 5. Code navigation
 
-1. Use the LSP tools for definitions, references and type errors.
-2. If the LSP server is missing, fall back to grep and say so once.
+1. Use Graphify first, as CLAUDE.md says.
+2. Use the LSP tools for type errors, and for definitions or references Graphify does not cover.
+3. If the LSP server is missing, fall back to grep and say so once.
 
 ## 6. Before you report "done"
 
@@ -71,7 +72,7 @@ Address its findings before you continue. Do not silence it.
 
 1. Commit only when the user asks.
 2. If the current branch is the default branch, create a branch first.
-3. Run `/pr-review-toolkit:review-pr` before you open a PR for a feature.
+3. Review the PR as the "Pull requests" steps in CLAUDE.md say.
 4. Run `humanizer` on the PR title and body before you post them.
 
 Do not run `humanizer` on code, code comments, commit subjects or command output.

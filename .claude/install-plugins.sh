@@ -7,6 +7,7 @@ project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 settings="$project_dir/.claude/settings.json"
 
 command -v jq >/dev/null || { echo "error: jq is required" >&2; exit 1; }
+jq -e . "$settings" >/dev/null || { echo "error: cannot read $settings" >&2; exit 1; }
 
 mapfile -t plugins < <(jq -r '.enabledPlugins // {} | to_entries[] | select(.value == true) | .key' "$settings")
 ((${#plugins[@]})) || { echo "No plugins enabled in $settings"; exit 0; }
@@ -24,7 +25,8 @@ fi
 cd "$project_dir"
 failed=()
 
-known=$(claude plugin marketplace list --json | jq -r '.[].name')
+known=$(claude plugin marketplace list --json | jq -r '.[].name') ||
+  { echo "error: cannot list plugin marketplaces" >&2; exit 1; }
 while IFS=$'\t' read -r name source; do
   grep -qx "$name" <<<"$known" && continue
   echo "Adding marketplace $name"

@@ -7,7 +7,7 @@ settings="$project_dir/.claude/settings.json"
 lsp_map="$project_dir/.claude/hooks/lsp-map.tsv"
 
 [[ -f "$settings" && -f "$lsp_map" ]] || exit 0
-command -v jq >/dev/null || exit 0
+command -v jq >/dev/null || { echo "Plugin dependency check skipped: jq is not installed."; exit 0; }
 
 enabled=$(jq -r '.enabledPlugins // {} | to_entries[] | select(.value == true) | .key | sub("@.*$"; "")' "$settings")
 
@@ -20,7 +20,7 @@ done <"$lsp_map"
 
 ((${#missing[@]})) || exit 0
 
-message="Missing language servers. Code intelligence falls back to grep until the user installs them:"
+message="Missing language servers. Code navigation uses Graphify, then grep, until the user installs them:"
 for line in "${missing[@]}"; do message+=$'\n'"- $line"; done
 
 jq -n --arg ctx "$message" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}}'
