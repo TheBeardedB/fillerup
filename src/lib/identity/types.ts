@@ -3,6 +3,8 @@ export type SignInInput = {
   providerAccountId: string
   email: string | null
   name: string | null
+  /** Provider profile photo (already checked with safeImageUrl). */
+  image?: string | null
   /** SHA-256 hex of the fu_invite cookie value, if present. */
   inviteTokenHash: string | null
   /** User id from a verified, unexpired fu_link cookie, if present. */
@@ -19,13 +21,16 @@ export type AccountInput = {
   providerAccountId: string
   email: string | null
   name: string | null
+  image?: string | null
 }
 
 export interface IdentityRepo {
   findAccount(provider: string, providerAccountId: string): Promise<{ userId: number } | null>
-  getUser(id: number): Promise<{ id: number; isAdmin: boolean; disabledAt: Date | null } | null>
-  touchAccount(provider: string, providerAccountId: string, now: Date): Promise<void>
-  addAccount(a: { userId: number; provider: string; providerAccountId: string; email: string | null }): Promise<void>
+  /** `image` is the photo to show: the chosen account's, else the most recently used account's that has one. */
+  getUser(id: number): Promise<{ id: number; isAdmin: boolean; disabledAt: Date | null; image: string | null } | null>
+  /** Records a sign-in. A non-null image replaces the stored one; null keeps it. */
+  touchAccount(provider: string, providerAccountId: string, now: Date, image?: string | null): Promise<void>
+  addAccount(a: { userId: number; provider: string; providerAccountId: string; email: string | null; image?: string | null }): Promise<void>
   /**
    * Atomically: mark the invite used (only if unused, unrevoked and unexpired at `now`),
    * create a user if the invite has no userId, and add the account.

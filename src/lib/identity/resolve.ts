@@ -18,14 +18,14 @@ export async function resolveSignIn(input: SignInInput, repo: IdentityRepo): Pro
     }
     const user = await repo.getUser(existing.userId)
     if (!user || user.disabledAt) return { ok: false, reason: 'disabled' }
-    await repo.touchAccount(provider, providerAccountId, now)
+    await repo.touchAccount(provider, providerAccountId, now, input.image ?? null)
     return { ok: true, userId: user.id, via: 'existing' }
   }
 
   if (input.linkUserId != null) {
     const user = await repo.getUser(input.linkUserId)
     if (!user || user.disabledAt) return { ok: false, reason: 'disabled' }
-    await repo.addAccount({ userId: user.id, provider, providerAccountId, email: input.email })
+    await repo.addAccount({ userId: user.id, provider, providerAccountId, email: input.email, image: input.image ?? null })
     return { ok: true, userId: user.id, via: 'link' }
   }
 
@@ -38,7 +38,7 @@ export async function resolveSignIn(input: SignInInput, repo: IdentityRepo): Pro
     }
     const redeemed = await repo.redeemInvite(
       input.inviteTokenHash,
-      { provider, providerAccountId, email: input.email, name: input.name },
+      { provider, providerAccountId, email: input.email, name: input.name, image: input.image ?? null },
       now,
     )
     if (!redeemed) return { ok: false, reason: 'not_invited' }

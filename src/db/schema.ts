@@ -1,4 +1,4 @@
-import { pgTable, serial, date, numeric, timestamp, varchar, integer, boolean, text, pgEnum, char, uniqueIndex } from 'drizzle-orm/pg-core'
+import { type AnyPgColumn, pgTable, serial, date, numeric, timestamp, varchar, integer, boolean, text, pgEnum, char, uniqueIndex } from 'drizzle-orm/pg-core'
 
 export const maintenanceTypeEnum = pgEnum('maintenance_type', ['oil_change', 'tire_rotation', 'tire_change'])
 
@@ -8,6 +8,8 @@ export const users = pgTable('users', {
   name: varchar('name', { length: 200 }),
   isAdmin: boolean('is_admin').default(false).notNull(),
   disabledAt: timestamp('disabled_at'),
+  // Which linked account's profile photo to show. Null = most recently used account with a photo.
+  avatarAccountId: integer('avatar_account_id').references((): AnyPgColumn => accounts.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
@@ -18,6 +20,8 @@ export const accounts = pgTable('accounts', {
   provider:          varchar('provider', { length: 32 }).notNull(),
   providerAccountId: varchar('provider_account_id', { length: 255 }).notNull(),
   email:             varchar('email', { length: 320 }),
+  // Provider profile photo URL (https only), refreshed on each sign-in.
+  image:             varchar('image', { length: 1024 }),
   createdAt:         timestamp('created_at').defaultNow().notNull(),
   lastUsedAt:        timestamp('last_used_at'),
 }, (t) => ({
