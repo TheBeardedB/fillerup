@@ -41,9 +41,9 @@ describe.skipIf(!url)('admin service', () => {
   })
 
   it('listInvites reports status and who used it, never the hash', async () => {
-    await createInvite(db, { createdBy: 1, note: 'a', expiresInDays: 7, userId: null }, now)
+    const { id } = await createInvite(db, { createdBy: 1, note: 'a', expiresInDays: 7, userId: null }, now)
     const [{ id: usedId }] = await db.insert(schema.users).values({ name: 'Friend' }).returning()
-    await db.update(schema.invites).set({ usedAt: now, usedBy: usedId })
+    await db.update(schema.invites).set({ usedAt: now, usedBy: usedId }).where(sql`id = ${id}`)
     const rows = await listInvites(db, now)
     expect(rows).toEqual([expect.objectContaining({ note: 'a', status: 'used', usedByName: 'Friend' })])
     expect(JSON.stringify(rows)).not.toMatch(/tokenHash|token_hash/)

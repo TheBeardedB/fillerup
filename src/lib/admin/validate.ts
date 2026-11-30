@@ -17,7 +17,7 @@ export function parseCreateInvite(body: unknown): Parsed<CreateInviteInput> {
   if (b.note != null) {
     if (typeof b.note !== 'string') return { ok: false, error: 'note must be a string' }
     note = b.note.trim() || null
-    if (note && note.length > 200) return { ok: false, error: 'note must be at most 200 characters' }
+    if (note && Array.from(note).length > 200) return { ok: false, error: 'note must be at most 200 characters' }
   }
 
   let userId: number | null = null

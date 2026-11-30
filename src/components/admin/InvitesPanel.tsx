@@ -22,11 +22,12 @@ export function InvitesPanel() {
   const [invites, setInvites] = useState<Invite[] | null>(null)
   const [users, setUsers] = useState<UserOption[]>([])
   const [note, setNote] = useState('')
-  const [days, setDays] = useState(7)
+  const [days, setDays] = useState('7')
   const [claimFor, setClaimFor] = useState('')
   const [created, setCreated] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [revoking, setRevoking] = useState<number | null>(null)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
@@ -34,7 +35,8 @@ export function InvitesPanel() {
   }, [])
   useEffect(() => {
     load()
-    api<UserOption[]>('/api/admin/users').then(setUsers).catch(() => {})
+    api<UserOption[]>('/api/admin/users').then(setUsers)
+      .catch((e: Error) => setError(`Couldn't load users for claim invites: ${e.message}`))
   }, [load])
 
   async function create(e: React.FormEvent) {
@@ -43,7 +45,7 @@ export function InvitesPanel() {
     try {
       const { url } = await api<{ url: string }>('/api/admin/invites', {
         method: 'POST',
-        body: JSON.stringify({ note: note || undefined, expiresInDays: days, userId: claimFor ? Number(claimFor) : undefined }),
+        body: JSON.stringify({ note: note || undefined, expiresInDays: days.trim() === '' ? undefined : Number(days), userId: claimFor ? Number(claimFor) : undefined }),
       })
       setCreated(url); setNote(''); setClaimFor('')
       await load()
@@ -51,14 +53,21 @@ export function InvitesPanel() {
   }
 
   async function revoke(id: number) {
-    setError('')
-    try { await api(`/api/admin/invites/${id}`, { method: 'DELETE' }); await load() } catch (e: any) { setError(e.message) }
+    if (revoking != null) return
+    setRevoking(id); setError('')
+    try { await api(`/api/admin/invites/${id}`, { method: 'DELETE' }); await load() }
+    catch (e: any) { setError(e.message) }
+    finally { setRevoking(null) }
   }
 
   async function copy() {
     if (!created) return
-    await navigator.clipboard.writeText(created)
-    setCopied(true)
+    try {
+      await navigator.clipboard.writeText(created)
+      setCopied(true)
+    } catch {
+      setError("Couldn't copy. Select the link and copy it manually.")
+    }
   }
 
   return (
@@ -66,13 +75,13 @@ export function InvitesPanel() {
       <Panel className="p-5 sm:p-6">
         <form onSubmit={create} className="space-y-4">
           <Field label="Note (who it's for)" htmlFor="invite-note">
-            <input id="invite-note" className={inputCls} value={note} maxLength={200}
+            <input id="invite-note" className={inputCls} value={note}
               placeholder="e.g. Sam's phone" onChange={e => setNote(e.target.value)} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Expires in (days)" htmlFor="invite-days">
               <input id="invite-days" type="number" inputMode="numeric" min={1} max={30} className={inputCls}
-                value={days} onChange={e => setDays(Number(e.target.value))} />
+                value={days} placeholder="7" onChange={e => setDays(e.target.value)} />
             </Field>
             <Field label="Claim for user" htmlFor="invite-claim">
               <select id="invite-claim" className={inputCls} value={claimFor} onChange={e => setClaimFor(e.target.value)}>
@@ -124,7 +133,7 @@ export function InvitesPanel() {
                     {i.status}
                   </span>
                   {i.status === 'pending' && (
-                    <Button size="sm" variant="destructive" onClick={() => revoke(i.id)} aria-label={`Revoke ${i.note ?? 'invite'}`}>
+                    <Button size="sm" variant="destructive" disabled={revoking === i.id} onClick={() => revoke(i.id)} aria-label={`Revoke ${i.note ?? 'invite'}`}>
                       Revoke
                     </Button>
                   )}

@@ -11,6 +11,7 @@ type User = {
 export function UsersPanel({ selfId }: { selfId: number }) {
   const [users, setUsers] = useState<User[] | null>(null)
   const [error, setError] = useState('')
+  const [pending, setPending] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     try { setUsers(await api<User[]>('/api/admin/users')) } catch (e: any) { setError(e.message) }
@@ -18,11 +19,12 @@ export function UsersPanel({ selfId }: { selfId: number }) {
   useEffect(() => { load() }, [load])
 
   async function setDisabled(id: number, disabled: boolean) {
-    setError('')
+    if (pending != null) return
+    setPending(id); setError('')
     try {
       await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ disabled }) })
       await load()
-    } catch (e: any) { setError(e.message) }
+    } catch (e: any) { setError(e.message) } finally { setPending(null) }
   }
 
   return (
@@ -46,8 +48,8 @@ export function UsersPanel({ selfId }: { selfId: number }) {
               </div>
               {u.id !== selfId && (
                 u.disabledAt
-                  ? <Button size="sm" onClick={() => setDisabled(u.id, false)}>Enable</Button>
-                  : <Button size="sm" variant="destructive" onClick={() => setDisabled(u.id, true)}>Disable</Button>
+                  ? <Button size="sm" disabled={pending === u.id} onClick={() => setDisabled(u.id, false)}>Enable</Button>
+                  : <Button size="sm" variant="destructive" disabled={pending === u.id} onClick={() => setDisabled(u.id, true)}>Disable</Button>
               )}
             </Panel>
           </li>

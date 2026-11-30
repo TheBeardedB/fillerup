@@ -26,6 +26,6 @@ export async function readJson(req: Request): Promise<unknown> {
 }
 
 export function publicUrl(path: string): string {
-  const base = (process.env.NEXTAUTH_URL ?? 'http://localhost:3000').replace(/\/$/, '')
+  const base = (process.env.NEXTAUTH_URL || 'http://localhost:3000').replace(/\/$/, '')
   return `${base}${path}`
 }

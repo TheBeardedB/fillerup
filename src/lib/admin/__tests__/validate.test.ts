@@ -16,6 +16,10 @@ describe('parseCreateInvite', () => {
     expect(parseCreateInvite({ note: 'x'.repeat(201) }).ok).toBe(false)
     expect(parseCreateInvite({ userId: 'abc' }).ok).toBe(false)
   })
+  it('counts a note by characters, so 200 emoji fit', () => {
+    expect(parseCreateInvite({ note: '🚗'.repeat(200) }).ok).toBe(true)
+    expect(parseCreateInvite({ note: '🚗'.repeat(201) }).ok).toBe(false)
+  })
   it('rejects a non-object body', () => {
     expect(parseCreateInvite(null).ok).toBe(false)
   })
