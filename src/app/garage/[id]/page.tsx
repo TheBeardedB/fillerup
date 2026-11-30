@@ -3,14 +3,14 @@ import { db } from '@/db'
 import { fillups, vehicles, maintenance } from '@/db/schema'
 import { and, eq, asc } from 'drizzle-orm'
 import { VehicleDetail } from '@/components/VehicleDetail'
-import { getOrCreateCurrentUser } from '@/lib/current-user'
+import { getCurrentUser } from '@/lib/current-user'
 
 interface Props {
   params: { id: string }
 }
 
 export default async function VehicleDetailPage({ params }: Props) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) notFound()
 
   const id = Number(params.id)

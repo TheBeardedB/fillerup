@@ -3,10 +3,10 @@ import { db } from '@/db'
 import { vehicles } from '@/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { encryptPlate } from '@/lib/crypto'
-import { getOrCreateCurrentUser } from '@/lib/current-user'
+import { getCurrentUser } from '@/lib/current-user'
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const id   = Number(params.id)
@@ -52,7 +52,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const id  = Number(params.id)

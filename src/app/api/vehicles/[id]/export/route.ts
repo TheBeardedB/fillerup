@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/db'
 import { fillups, maintenance, vehicles } from '@/db/schema'
 import { and, asc, eq } from 'drizzle-orm'
-import { getOrCreateCurrentUser } from '@/lib/current-user'
+import { getCurrentUser } from '@/lib/current-user'
 
 function csvEscape(value: unknown) {
   if (value == null) return ''
@@ -24,7 +24,7 @@ function toCsv<T extends Record<string, unknown>>(rows: T[]) {
 }
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const vehicleId = Number(params.id)

@@ -3,14 +3,14 @@ import { db } from '@/db'
 import { fillups, vehicles } from '@/db/schema'
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { calcDerived } from '@/lib/utils'
-import { getOrCreateCurrentUser } from '@/lib/current-user'
+import { getCurrentUser } from '@/lib/current-user'
 
 // GET /api/fillups
 // ?latest=1            returns the most recent row (for entry form prev odo)
 // ?vehicleId=X         filters by vehicle
 // ?latest=1&vehicleId=X  most recent for that vehicle
 export async function GET(req: NextRequest) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json([])
 
   const latest    = req.nextUrl.searchParams.get('latest')
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
 
 // POST /api/fillups — single entry (auth required)
 export async function POST(req: NextRequest) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await req.json()
