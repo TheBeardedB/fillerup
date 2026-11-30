@@ -4,11 +4,11 @@ import { fillups, vehicles } from '@/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { calcDerived } from '@/lib/utils'
 import { parseFillupCsv } from '@/lib/csv'
-import { getOrCreateCurrentUser } from '@/lib/current-user'
+import { getCurrentUser } from '@/lib/current-user'
 import { recalcVehicleFillups } from '@/lib/recalc'
 
 export async function POST(req: NextRequest) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { csv, vehicleId: bodyVehicleId } = await req.json()

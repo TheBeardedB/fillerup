@@ -1,12 +1,42 @@
-import { pgTable, serial, date, numeric, timestamp, varchar, integer, boolean, text, pgEnum } from 'drizzle-orm/pg-core'
+import { pgTable, serial, date, numeric, timestamp, varchar, integer, boolean, text, pgEnum, char, uniqueIndex } from 'drizzle-orm/pg-core'
 
 export const maintenanceTypeEnum = pgEnum('maintenance_type', ['oil_change', 'tire_rotation', 'tire_change'])
 
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
-  email: varchar('email', { length: 320 }).notNull().unique(),
+  email: varchar('email', { length: 320 }),
   name: varchar('name', { length: 200 }),
+  isAdmin: boolean('is_admin').default(false).notNull(),
+  disabledAt: timestamp('disabled_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// One row per linked sign-in provider identity. Identity is (provider, providerAccountId), never email.
+export const accounts = pgTable('accounts', {
+  id:                serial('id').primaryKey(),
+  userId:            integer('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  provider:          varchar('provider', { length: 32 }).notNull(),
+  providerAccountId: varchar('provider_account_id', { length: 255 }).notNull(),
+  email:             varchar('email', { length: 320 }),
+  createdAt:         timestamp('created_at').defaultNow().notNull(),
+  lastUsedAt:        timestamp('last_used_at'),
+}, (t) => ({
+  providerAccountIdx: uniqueIndex('accounts_provider_account_idx').on(t.provider, t.providerAccountId),
+}))
+
+// Single-use invite links. Only the SHA-256 hex of the token is stored.
+// userId set = claim invite (attaches the signing-in provider to that existing user).
+export const invites = pgTable('invites', {
+  id:        serial('id').primaryKey(),
+  tokenHash: char('token_hash', { length: 64 }).notNull().unique(),
+  note:      varchar('note', { length: 200 }),
+  userId:    integer('user_id').references(() => users.id),
+  createdBy: integer('created_by').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt:    timestamp('used_at'),
+  usedBy:    integer('used_by').references(() => users.id),
+  revokedAt: timestamp('revoked_at'),
 })
 
 export const vehicles = pgTable('vehicles', {
@@ -62,3 +92,5 @@ export type Fillup       = typeof fillups.$inferSelect
 export type NewFillup    = typeof fillups.$inferInsert
 export type Maintenance  = typeof maintenance.$inferSelect
 export type User         = typeof users.$inferSelect
+export type Account      = typeof accounts.$inferSelect
+export type Invite       = typeof invites.$inferSelect

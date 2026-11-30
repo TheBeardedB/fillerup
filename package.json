@@ -5,13 +5,14 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "npx drizzle-kit migrate && next start",
+    "start": "npx drizzle-kit migrate && node scripts/admin-claim.mjs --from-env && next start",
     "lint": "next lint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "admin:claim": "node scripts/admin-claim.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

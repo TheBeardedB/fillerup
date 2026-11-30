@@ -3,13 +3,11 @@ import { db } from '@/db'
 import { vehicles, fillups } from '@/db/schema'
 import { asc, eq, inArray } from 'drizzle-orm'
 import { encryptPlate } from '@/lib/crypto'
-import { claimLegacyVehiclesForOwner, getOrCreateCurrentUser } from '@/lib/current-user'
+import { getCurrentUser } from '@/lib/current-user'
 
 export async function GET() {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json([])
-
-  await claimLegacyVehiclesForOwner(user.id, user.email)
 
   const allVehicles = await db
     .select()
@@ -36,7 +34,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await req.json()

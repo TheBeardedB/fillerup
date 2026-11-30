@@ -1,0 +1,66 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { FakeRepo } from '@/lib/identity/__tests__/fake-repo'
+import { hashToken, makeLinkCookie } from '@/lib/identity/tokens'
+
+process.env.NEXTAUTH_SECRET = 'test-secret'
+
+const jar = new Map<string, string>()
+const set = vi.fn((name: string, value: string) => { if (value) jar.set(name, value); else jar.delete(name) })
+vi.mock('next/headers', () => ({
+  cookies: () => ({ get: (n: string) => (jar.has(n) ? { value: jar.get(n) } : undefined), set }),
+}))
+
+let repo: FakeRepo
+vi.mock('@/lib/identity/repo', () => ({ get drizzleIdentityRepo() { return repo } }))
+
+import { authOptions } from '../auth'
+const cb = authOptions.callbacks!
+
+const ghAccount = { provider: 'github', providerAccountId: '12553295', type: 'oauth' } as any
+const user = { id: 'x', email: 'Owner@Example.com', name: 'Owner' } as any
+
+beforeEach(() => { repo = new FakeRepo(); jar.clear(); set.mockClear() })
+
+describe('NextAuth callbacks', () => {
+  it('claim invite cookie signs in the existing user and clears the cookie', async () => {
+    const owner = repo.addUser({ isAdmin: true })
+    repo.addInvite({ tokenHash: hashToken('tok'), userId: owner.id })
+    jar.set('fu_invite', 'tok')
+
+    expect(await cb.signIn!({ user, account: ghAccount } as any)).toBe(true)
+    expect(jar.has('fu_invite')).toBe(false)
+
+    const token = await cb.jwt!({ token: {}, account: ghAccount } as any)
+    expect(token).toEqual({ userId: owner.id, isAdmin: true })
+    const session = await cb.session!({ session: { user: { name: 'Owner' } }, token } as any)
+    expect((session as any).user).toEqual({ name: 'Owner', id: owner.id, isAdmin: true })
+  })
+
+  it('uninvited sign-in redirects to NotInvited', async () => {
+    expect(await cb.signIn!({ user, account: ghAccount } as any)).toBe('/login?error=NotInvited')
+  })
+
+  it('link cookie for another owner redirects to AlreadyLinked', async () => {
+    const a = repo.addUser()
+    const b = repo.addUser()
+    await repo.addAccount({ userId: b.id, provider: 'github', providerAccountId: '12553295', email: null })
+    jar.set('fu_link', makeLinkCookie(a.id, new Date()))
+    expect(await cb.signIn!({ user, account: ghAccount } as any)).toBe('/account?error=AlreadyLinked')
+  })
+
+  it('jwt refreshes isAdmin from the database between requests', async () => {
+    const u = repo.addUser({ isAdmin: false })
+    const token = await cb.jwt!({ token: { userId: u.id, isAdmin: true } } as any)
+    expect(token).toEqual({ userId: u.id, isAdmin: false })
+  })
+
+  it('jwt rejects a pre-migration token with no userId', async () => {
+    await expect(cb.jwt!({ token: { email: 'owner@example.com' } } as any)).rejects.toThrow()
+  })
+
+  it('jwt rejects a token for a disabled or missing user', async () => {
+    const u = repo.addUser({ disabledAt: new Date('2026-11-01') })
+    await expect(cb.jwt!({ token: { userId: u.id } } as any)).rejects.toThrow()
+    await expect(cb.jwt!({ token: { userId: 999 } } as any)).rejects.toThrow()
+  })
+})

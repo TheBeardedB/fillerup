@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/db'
 import { fillups, vehicles } from '@/db/schema'
 import { and, asc, eq } from 'drizzle-orm'
-import { getOrCreateCurrentUser } from '@/lib/current-user'
+import { getCurrentUser } from '@/lib/current-user'
 import { recalcVehicleFillups, type DbOrTx } from '@/lib/recalc'
 
 async function findOwnedFillup(id: number, userId: number) {
@@ -45,7 +45,7 @@ const positive = (v: unknown) => {
 // PATCH /api/fillups/:id — edit date/odometer/cost/gallons.
 // Returns the vehicle's full fill-up list, since derived values of other rows may change.
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const row = await findOwnedFillup(Number(params.id), user.id)
@@ -80,7 +80,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
 // DELETE /api/fillups/:id — returns the vehicle's recalculated fill-up list.
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await getOrCreateCurrentUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const row = await findOwnedFillup(Number(params.id), user.id)
