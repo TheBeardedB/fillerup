@@ -12,13 +12,18 @@ export function ProviderButtons({ providers, callbackUrl = '/' }: { providers: P
           onClick={() => signIn(p.id, { callbackUrl })}
           className="relative w-full flex items-center justify-center gap-3 bg-white/5 hover:bg-white/10 border border-line hover:border-red-900/50 transition-all rounded-xl px-6 min-h-[52px] font-condensed tracking-wider uppercase text-sm"
         >
-          {p.id === 'github' && <GithubIcon />}
-          {p.id === 'google' && <GoogleIcon />}
+          <ProviderIcon id={p.id} />
           Sign in with {p.label}
         </button>
       ))}
     </div>
   )
+}
+
+export function ProviderIcon({ id }: { id: string }) {
+  if (id === 'github') return <GithubIcon />
+  if (id === 'google') return <GoogleIcon />
+  return null
 }
 
 function GoogleIcon() {

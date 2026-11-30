@@ -113,4 +113,19 @@ describe('resolveSignIn', () => {
     expect(r).toEqual({ ok: false, reason: 'not_invited' })
     expect(repo.accounts).toHaveLength(0)
   })
+
+  it('existing sign-in refreshes the account photo', async () => {
+    const u = repo.addUser()
+    await repo.addAccount({ userId: u.id, provider: 'github', providerAccountId: 'gh-1', email: null, image: 'https://old/a.png' })
+    await resolveSignIn(input({ image: 'https://new/a.png' }), repo)
+    expect(repo.accounts[0].image).toBe('https://new/a.png')
+  })
+
+  it('link and invite store the account photo', async () => {
+    const u = repo.addUser()
+    await resolveSignIn(input({ provider: 'google', providerAccountId: 'g-1', linkUserId: u.id, image: 'https://g/p.png' }), repo)
+    repo.addInvite({ tokenHash: 'h9' })
+    await resolveSignIn(input({ providerAccountId: 'gh-9', inviteTokenHash: 'h9', image: 'https://gh/p.png' }), repo)
+    expect(repo.accounts.map(a => a.image)).toEqual(['https://g/p.png', 'https://gh/p.png'])
+  })
 })

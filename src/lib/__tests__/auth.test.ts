@@ -31,9 +31,9 @@ describe('NextAuth callbacks', () => {
     expect(jar.has('fu_invite')).toBe(false)
 
     const token = await cb.jwt!({ token: {}, account: ghAccount } as any)
-    expect(token).toEqual({ userId: owner.id, isAdmin: true })
+    expect(token).toEqual({ userId: owner.id, isAdmin: true, picture: null })
     const session = await cb.session!({ session: { user: { name: 'Owner' } }, token } as any)
-    expect((session as any).user).toEqual({ name: 'Owner', id: owner.id, isAdmin: true })
+    expect((session as any).user).toEqual({ name: 'Owner', id: owner.id, isAdmin: true, image: null })
   })
 
   it('uninvited sign-in redirects to NotInvited', async () => {
@@ -51,7 +51,7 @@ describe('NextAuth callbacks', () => {
   it('jwt refreshes isAdmin from the database between requests', async () => {
     const u = repo.addUser({ isAdmin: false })
     const token = await cb.jwt!({ token: { userId: u.id, isAdmin: true } } as any)
-    expect(token).toEqual({ userId: u.id, isAdmin: false })
+    expect(token).toEqual({ userId: u.id, isAdmin: false, picture: null })
   })
 
   it('jwt rejects a pre-migration token with no userId', async () => {
@@ -84,4 +84,22 @@ it('a Google sign-in goes through the same invite path as GitHub', async () => {
   expect(await cb.signIn!({ user, account: google } as any)).toBe(true)
   expect(await cb.signIn!({ user, account: { ...google, providerAccountId: 'other' } } as any))
     .toBe('/login?error=NotInvited')
+})
+
+it('sign-in stores the provider photo and the session shows it', async () => {
+  repo.addInvite({ tokenHash: hashToken('p-tok') })
+  jar.set('fu_invite', 'p-tok')
+  const withPhoto = { ...user, image: 'https://avatars.example/u.png' }
+  expect(await cb.signIn!({ user: withPhoto, account: ghAccount } as any)).toBe(true)
+  const token = await cb.jwt!({ token: {}, account: ghAccount } as any)
+  expect(token.picture).toBe('https://avatars.example/u.png')
+  const session = await cb.session!({ session: { user: {} }, token } as any)
+  expect((session as any).user.image).toBe('https://avatars.example/u.png')
+})
+
+it('a non-https provider photo is dropped', async () => {
+  repo.addInvite({ tokenHash: hashToken('q-tok') })
+  jar.set('fu_invite', 'q-tok')
+  await cb.signIn!({ user: { ...user, image: 'http://insecure/u.png' }, account: ghAccount } as any)
+  expect(repo.accounts[0].image).toBeNull()
 })

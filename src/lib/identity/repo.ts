@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from 'drizzle-orm'
+import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import { db as defaultDb } from '@/db'
 import { accounts, invites, users } from '@/db/schema'
 import type { IdentityRepo } from './types'
@@ -15,13 +15,20 @@ export function createIdentityRepo(db: Db): IdentityRepo {
     },
 
     async getUser(id) {
-      const [u] = await db.select({ id: users.id, isAdmin: users.isAdmin, disabledAt: users.disabledAt })
-        .from(users).where(eq(users.id, id)).limit(1)
+      const [u] = await db.select({
+        id: users.id, isAdmin: users.isAdmin, disabledAt: users.disabledAt,
+        // Chosen account's photo if it still has one, else the most recently used account's.
+        image: sql<string | null>`coalesce(
+          (SELECT a.image FROM accounts a WHERE a.id = "users"."avatar_account_id" AND a.user_id = "users"."id"),
+          (SELECT a.image FROM accounts a WHERE a.user_id = "users"."id" AND a.image IS NOT NULL
+             ORDER BY a.last_used_at DESC NULLS LAST, a.id DESC LIMIT 1)
+        )`,
+      }).from(users).where(eq(users.id, id)).limit(1)
       return u ?? null
     },
 
-    async touchAccount(provider, providerAccountId, now) {
-      await db.update(accounts).set({ lastUsedAt: now })
+    async touchAccount(provider, providerAccountId, now, image) {
+      await db.update(accounts).set(image ? { lastUsedAt: now, image } : { lastUsedAt: now })
         .where(and(eq(accounts.provider, provider), eq(accounts.providerAccountId, providerAccountId)))
     },
 
@@ -60,7 +67,7 @@ export function createIdentityRepo(db: Db): IdentityRepo {
         await tx.update(invites).set({ usedBy: userId }).where(eq(invites.id, claimed.id))
         await tx.insert(accounts).values({
           userId, provider: account.provider, providerAccountId: account.providerAccountId,
-          email: account.email, lastUsedAt: now,
+          email: account.email, image: account.image ?? null, lastUsedAt: now,
         })
         return { userId, claim: claimed.userId != null }
       })

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useSession, signOut } from 'next-auth/react'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
+import { Avatar } from '@/components/account/Avatar'
 
 export const NAV_ITEMS = [
   { href: '/',       label: 'Home' },
@@ -59,6 +60,17 @@ export function Nav() {
 
         {session ? (
           <div className="flex items-center gap-1">
+            <Link
+              href="/account"
+              aria-label="Account"
+              aria-current={isActivePath(path, '/account') ? 'page' : undefined}
+              className={cn(
+                'min-h-[44px] inline-flex items-center px-2 font-condensed text-xs tracking-wider uppercase transition-colors whitespace-nowrap',
+                isActivePath(path, '/account') ? 'text-white' : 'text-gray-400 hover:text-white',
+              )}
+            >
+              {session.user?.image ? <Avatar src={session.user.image} size={28} /> : 'Account'}
+            </Link>
             {session.user?.isAdmin && (
               <Link
                 href="/admin"

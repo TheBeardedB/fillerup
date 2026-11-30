@@ -3,6 +3,7 @@ import GithubProvider from 'next-auth/providers/github'
 import GoogleProvider from 'next-auth/providers/google'
 import { cookies } from 'next/headers'
 import { configuredProviders } from '@/lib/providers'
+import { safeImageUrl } from '@/lib/identity/image'
 import { resolveSignIn } from '@/lib/identity/resolve'
 import { drizzleIdentityRepo } from '@/lib/identity/repo'
 import { INVITE_COOKIE, LINK_COOKIE, crossSiteCookie, hashToken, parseLinkCookie } from '@/lib/identity/tokens'
@@ -44,6 +45,7 @@ export const authOptions: NextAuthOptions = {
         providerAccountId: account.providerAccountId,
         email: user.email?.toLowerCase().trim() || null,
         name: user.name ?? null,
+        image: safeImageUrl(user.image),
         inviteTokenHash: invite ? hashToken(invite) : null,
         linkUserId: parseLinkCookie(jar.get(LINK_COOKIE)?.value, now),
         now,
@@ -66,6 +68,7 @@ export const authOptions: NextAuthOptions = {
       if (!user || user.disabledAt) throw new Error('User is missing or disabled')
       token.userId = user.id
       token.isAdmin = user.isAdmin
+      token.picture = user.image
       return token
     },
 
@@ -73,6 +76,7 @@ export const authOptions: NextAuthOptions = {
       if (session.user && typeof token.userId === 'number') {
         session.user.id = token.userId
         session.user.isAdmin = token.isAdmin ?? false
+        session.user.image = token.picture ?? null
       }
       return session
     },
