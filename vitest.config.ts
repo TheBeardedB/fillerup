@@ -1,7 +1,16 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
-import path from 'node:path'
+
+// CSV date normalisation goes through Date#toISOString, which is TZ-sensitive.
+// Pin to UTC to match production (Railway).
+process.env.TZ = 'UTC'
 
 export default defineConfig({
-  resolve: { alias: { '@': path.resolve(__dirname, './src') } },
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+  },
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
+  },
 })

@@ -4,6 +4,8 @@ import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { calcDerived, fmt, fmtCurrency } from '@/lib/utils'
+import { Button, Chip, Field, Panel, inputCls as baseInputCls } from '@/components/ui'
+import { cn } from '@/lib/utils'
 
 interface Vehicle { id: number; name: string; isActive: boolean }
 
@@ -77,41 +79,35 @@ export default function EntryPage() {
     }
   }
 
-  if (status === 'loading') return null
+  if (status === 'loading') return <div className="max-w-md mx-auto h-[28rem] rounded-2xl bg-panel animate-pulse motion-reduce:animate-none" aria-busy="true" />
 
   return (
     <div className="max-w-md mx-auto space-y-6">
       <div>
-        <p className="font-condensed text-xs tracking-[0.3em] uppercase text-red-500 mb-1">New Entry</p>
-        <h1 className="font-display text-5xl tracking-widest text-white">FILL UP</h1>
+        <p className="font-condensed text-xs tracking-[0.15em] uppercase text-red-500 mb-1">New Entry</p>
+        <h1 className="font-display text-5xl tracking-wide text-white">LOG FILL-UP</h1>
       </div>
 
-      <form onSubmit={handleSubmit} className="relative overflow-hidden bg-[#111118] border border-[#1e1e2e] rounded-2xl p-6 space-y-5">
+      <Panel className="relative overflow-hidden p-5 sm:p-6">
+      <form onSubmit={handleSubmit} className="space-y-5">
         <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-red-600/50 to-transparent" />
 
-        {vehicles.length > 0 && (
-          <Field label="Vehicle">
-            <div className="flex flex-wrap gap-2">
+        {vehicles.length > 1 && (
+          <div className="space-y-1.5">
+            <p id="vehicle-label" className="font-condensed text-xs tracking-[0.12em] uppercase text-gray-400">Vehicle</p>
+            <div role="radiogroup" aria-labelledby="vehicle-label" className="flex flex-wrap gap-2">
               {vehicles.map(v => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setVehicleId(v.id)}
-                  className={`font-condensed text-sm tracking-widest uppercase px-4 py-2.5 rounded-xl border transition-colors ${
-                    vehicleId === v.id
-                      ? 'bg-red-700/30 border-red-700 text-white'
-                      : 'border-[#1e1e2e] text-gray-500 hover:text-white'
-                  }`}
-                >
+                <Chip key={v.id} role="radio" selected={vehicleId === v.id} onClick={() => setVehicleId(v.id)}>
                   {v.name}
-                </button>
+                </Chip>
               ))}
             </div>
-          </Field>
+          </div>
         )}
 
-        <Field label="Date">
+        <Field label="Date" htmlFor="fill-date">
           <input
+            id="fill-date"
             type="date"
             value={form.date}
             onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
@@ -120,39 +116,46 @@ export default function EntryPage() {
           />
         </Field>
 
-        <Field label="Odometer (mi)">
+        <Field label="Odometer (mi)" htmlFor="fill-odo">
           <input
+            id="fill-odo"
             type="number"
-            inputMode="decimal"
+            inputMode="numeric"
+            enterKeyHint="next"
+            autoFocus
             value={form.odometer}
             onChange={e => setForm(f => ({ ...f, odometer: e.target.value }))}
-            placeholder={prevOdo ? `last: ${prevOdo.toLocaleString()}` : 'e.g. 129727'}
+            placeholder={prevOdo ? `Last: ${prevOdo.toLocaleString()}` : '129727'}
             className={inputCls}
             required
           />
         </Field>
 
-        <Field label="Total Cost ($)">
+        <Field label="Total Cost ($)" htmlFor="fill-cost">
           <input
+            id="fill-cost"
+            enterKeyHint="next"
             type="number"
             inputMode="decimal"
             step="0.01"
             value={form.cost}
             onChange={e => setForm(f => ({ ...f, cost: e.target.value }))}
-            placeholder="e.g. 51.60"
+            placeholder="51.60"
             className={inputCls}
             required
           />
         </Field>
 
-        <Field label="Gallons">
+        <Field label="Gallons" htmlFor="fill-gal">
           <input
+            id="fill-gal"
+            enterKeyHint="done"
             type="number"
             inputMode="decimal"
             step="0.001"
             value={form.gallons}
             onChange={e => setForm(f => ({ ...f, gallons: e.target.value }))}
-            placeholder="e.g. 14.538"
+            placeholder="14.538"
             className={inputCls}
             required
           />
@@ -169,43 +172,24 @@ export default function EntryPage() {
           </div>
         )}
 
-        {error   && <p className="font-condensed text-sm text-red-400 tracking-wide">{error}</p>}
-        {success && <p className="font-condensed text-sm text-green-400 tracking-widest uppercase">Saved!</p>}
+        {error   && <p role="alert" className="text-sm text-red-400">{error}</p>}
+        {success && <p role="status" className="font-condensed text-sm text-emerald-400 tracking-wider uppercase">Saved</p>}
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full bg-red-700 hover:bg-red-600 disabled:opacity-50 transition-colors rounded-xl py-3.5 font-condensed tracking-widest uppercase text-sm font-medium"
-        >
+        <Button type="submit" variant="primary" size="lg" disabled={submitting} className="w-full">
           {submitting ? 'Saving…' : 'Save Fill-Up'}
-        </button>
+        </Button>
       </form>
+      </Panel>
     </div>
   )
 }
 
-const inputCls = [
-  'w-full bg-[#0c0c0f] border border-[#1e1e2e] rounded-xl px-4 py-3.5',
-  'font-body text-lg text-white placeholder:text-gray-700',
-  'focus:outline-none focus:border-red-800 focus:ring-1 focus:ring-red-900',
-  'transition-colors',
-].join(' ')
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="font-condensed text-xs tracking-[0.2em] uppercase text-gray-500">
-        {label}
-      </label>
-      {children}
-    </div>
-  )
-}
+const inputCls = cn(baseInputCls, 'text-lg py-3')
 
 function PreviewStat({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div className="bg-[#0c0c0f] border border-[#1e1e2e] rounded-xl p-3 text-center">
-      <div className="font-condensed text-[10px] tracking-[0.2em] uppercase text-gray-600">{label}</div>
+    <div className="bg-ink border border-line rounded-xl p-3 text-center">
+      <div className="font-condensed text-xs tracking-[0.12em] uppercase text-gray-400">{label}</div>
       <div className={`font-display text-2xl mt-0.5 tracking-wide ${highlight ? 'text-green-400' : 'text-white'}`}>
         {value}
       </div>

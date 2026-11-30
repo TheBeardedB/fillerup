@@ -6,23 +6,28 @@ import { AuthCard, AuthError } from '@/components/AuthCard'
 import { ProviderButtons } from '@/components/ProviderButtons'
 import { AUTH_ERROR_COPY } from '@/lib/providers'
 
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <Login />
+    </Suspense>
+  )
+}
+
 function Login() {
   const { data: session } = useSession()
   const router = useRouter()
-  const error = useSearchParams().get('error')
+  const errorCode = useSearchParams().get('error')
+  const errorMsg = errorCode ? (AUTH_ERROR_COPY[errorCode] ?? "Sign-in didn't work. Try again.") : null
 
   useEffect(() => {
     if (session) router.push('/')
   }, [session, router])
 
   return (
-    <AuthCard subtitle="Sign in to continue">
-      {error && <AuthError message={AUTH_ERROR_COPY[error] ?? 'Sign-in failed. Please try again.'} />}
+    <AuthCard subtitle="Invite only. Sign in with an account you've already linked, or open your invite link.">
+      {errorMsg && <AuthError message={errorMsg} />}
       <ProviderButtons />
     </AuthCard>
   )
-}
-
-export default function LoginPage() {
-  return <Suspense><Login /></Suspense>
 }
