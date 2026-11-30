@@ -1,7 +1,8 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import type { Fillup, Maintenance, Vehicle } from '@/db/schema'
+import type { Fillup, Maintenance } from '@/db/schema'
+import type { VehicleWithActive } from '@/lib/garage/access'
 import { FuelCharts } from './FuelCharts'
 import { FillupTable } from './FillupTable'
 import { MaintenanceLog } from './MaintenanceLog'
@@ -10,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { format, parseISO } from 'date-fns'
 
 interface Props {
-  vehicle: Vehicle
+  vehicle: VehicleWithActive
   data: Fillup[]
   serviceRecords: Maintenance[]
 }

@@ -4,8 +4,10 @@ import { garageMembers, garages, users, vehicles, type Vehicle } from '@/db/sche
 
 type Db = typeof appDb
 
-/** The only rule for which cars a user can reach: cars in the garage they belong to. */
-function inUserGarage(db: Db, userId: number) {
+export type VehicleWithActive = Vehicle & { isActive: boolean }
+
+/** The only rule for which cars a user can reach: cars in the garage they belong to. Join `vehicles` to use it. */
+export function inUserGarage(db: Db, userId: number) {
   const garageIds = db.select({ id: garageMembers.garageId }).from(garageMembers).where(eq(garageMembers.userId, userId))
   return inArray(vehicles.garageId, garageIds)
 }

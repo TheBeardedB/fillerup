@@ -3,6 +3,7 @@ import { db } from '@/db'
 import { maintenance, vehicles } from '@/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
+import { inUserGarage } from '@/lib/garage/access'
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await getCurrentUser()
@@ -13,7 +14,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     .select({ id: maintenance.id })
     .from(maintenance)
     .innerJoin(vehicles, eq(vehicles.id, maintenance.vehicleId))
-    .where(and(eq(maintenance.id, id), eq(vehicles.userId, user.id)))
+    .where(and(eq(maintenance.id, id), inUserGarage(db, user.id)))
     .limit(1)
   if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
@@ -42,7 +43,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
     .select({ id: maintenance.id })
     .from(maintenance)
     .innerJoin(vehicles, eq(vehicles.id, maintenance.vehicleId))
-    .where(and(eq(maintenance.id, id), eq(vehicles.userId, user.id)))
+    .where(and(eq(maintenance.id, id), inUserGarage(db, user.id)))
     .limit(1)
   if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 

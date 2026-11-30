@@ -3,15 +3,16 @@ import { db } from '@/db'
 import { fillups, vehicles } from '@/db/schema'
 import { and, asc, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
+import { inUserGarage } from '@/lib/garage/access'
 import { recalcVehicleFillups, type DbOrTx } from '@/lib/recalc'
 
-async function findOwnedFillup(id: number, userId: number) {
+async function findAccessibleFillup(id: number, userId: number) {
   if (!Number.isInteger(id)) return null
   const [row] = await db
     .select({ id: fillups.id, vehicleId: fillups.vehicleId })
     .from(fillups)
     .innerJoin(vehicles, eq(vehicles.id, fillups.vehicleId))
-    .where(and(eq(fillups.id, id), eq(vehicles.userId, userId)))
+    .where(and(eq(fillups.id, id), inUserGarage(db, userId)))
     .limit(1)
   return row ?? null
 }
@@ -48,7 +49,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const row = await findOwnedFillup(Number(params.id), user.id)
+  const row = await findAccessibleFillup(Number(params.id), user.id)
   if (!row || row.vehicleId == null) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { date, odometer, cost, gallons } = await req.json()
@@ -83,7 +84,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const row = await findOwnedFillup(Number(params.id), user.id)
+  const row = await findAccessibleFillup(Number(params.id), user.id)
   if (!row || row.vehicleId == null) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const vehicleId = row.vehicleId

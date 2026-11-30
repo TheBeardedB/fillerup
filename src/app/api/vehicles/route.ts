@@ -1,19 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/db'
 import { vehicles, fillups } from '@/db/schema'
-import { asc, eq, inArray } from 'drizzle-orm'
+import { inArray } from 'drizzle-orm'
 import { encryptPlate } from '@/lib/crypto'
 import { getCurrentUser } from '@/lib/current-user'
+import { getActiveVehicleId, getGarageId, listGarageVehicles } from '@/lib/garage/access'
 
 export async function GET() {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json([])
 
-  const allVehicles = await db
-    .select()
-    .from(vehicles)
-    .where(eq(vehicles.userId, user.id))
-    .orderBy(asc(vehicles.name))
+  const allVehicles = await listGarageVehicles(db, user.id)
+  const activeId = await getActiveVehicleId(db, user.id)
 
   const vehicleIds = allVehicles.map(v => v.id)
   const allFillups = vehicleIds.length
@@ -30,6 +28,7 @@ export async function GET() {
     ...v,
     licensePlate: v.licensePlate ? true : null, // just signals "plate exists"
     fillupCount: countMap.get(v.id) ?? 0,
+    isActive: v.id === activeId,
   })))
 }
 
@@ -43,12 +42,6 @@ export async function POST(req: NextRequest) {
   if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 })
   const normalizedPlate = typeof licensePlate === 'string' ? licensePlate.trim() : ''
 
-  const existing = await db
-    .select({ id: vehicles.id })
-    .from(vehicles)
-    .where(eq(vehicles.userId, user.id))
-  const isFirst = existing.length === 0
-
   let encryptedPlate: string | null = null
   if (normalizedPlate) {
     try {
@@ -61,6 +54,7 @@ export async function POST(req: NextRequest) {
 
   const [row] = await db.insert(vehicles).values({
     userId: user.id,
+    garageId: await getGarageId(db, user.id),
     name,
     year:           year           ? Number(year)           : null,
     make:           make           || null,
@@ -74,8 +68,8 @@ export async function POST(req: NextRequest) {
     oilType:        oilType        || null,
     tireSize:       tireSize       || null,
     oilFilters:     oilFilters     || null,
-    isActive: isFirst,
   }).returning()
 
-  return NextResponse.json(row, { status: 201 })
+  // With no stored choice, the active car falls back to the garage's first car, so a first car needs no flag.
+  return NextResponse.json({ ...row, isActive: row.id === await getActiveVehicleId(db, user.id) }, { status: 201 })
 }
