@@ -4,28 +4,22 @@ import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { Button, EmptyState, Field, Panel, inputCls, labelCls } from '@/components/ui'
+import { AccessPanel } from '@/components/garage/AccessPanel'
+import { ActiveCarCard, type ActiveCar } from '@/components/garage/ActiveCarCard'
+import { CarDetails, LevelChip, parseFilters, type GarageCar } from '@/components/garage/CarDetails'
 import { cn } from '@/lib/utils'
 
 interface OilFilter { brand: string; number: string }
 
-interface Vehicle {
-  id: number
-  name: string
-  year: number | null
-  make: string | null
-  model: string | null
-  trimLevel: string | null
-  color: string | null
-  licensePlate: true | null  // API never returns the real value
-  initialMileage: number | null
-  isActive: boolean
-  fillupCount: number
-  vehicleType: string | null
-  engineType:  string | null
-  oilType:     string | null
-  tireSize:    string | null
-  oilFilters:  string | null  // JSON text
+interface Overview {
+  active: ActiveCar | null
+  own: { garageId: number; accessCount: number; cars: GarageCar[] }
+  shared: { garageId: number; ownerLabel: string; level: GarageCar['level']; cars: GarageCar[] }[]
 }
+
+const canManage = (level: GarageCar['level']) => level === 'own' || level === 'manage'
+const canLog = (level: GarageCar['level']) => level !== 'view'
+const NETWORK_ERROR = 'Could not reach the server. Check your connection and try again.'
 
 const emptyForm = {
   name: '', year: '', make: '', model: '', color: '', licensePlate: '', initialMileage: '',
@@ -43,16 +37,11 @@ interface LookupCandidate {
   oilFilterHint: string | null
 }
 
-function parseFilters(json: string | null): OilFilter[] {
-  if (!json) return []
-  try { return JSON.parse(json) } catch { return [] }
-}
-
 export default function GaragePage() {
   const { data: session, status } = useSession()
   const router = useRouter()
 
-  const [vehicles, setVehicles] = useState<Vehicle[]>([])
+  const [overview, setOverview] = useState<Overview | null>(null)
   const [loading, setLoading]   = useState(true)
   const [showAdd, setShowAdd]   = useState(false)
   const [addForm, setAddForm]   = useState(emptyForm)
@@ -69,20 +58,12 @@ export default function GaragePage() {
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null)
   const [lookupCandidates, setLookupCandidates] = useState<LookupCandidate[]>([])
   const [lookupTarget, setLookupTarget] = useState<'add' | 'edit' | null>(null)
-  const [revealedPlates, setRevealedPlates] = useState<Record<number, string>>({})
-  const [revealingId, setRevealingId] = useState<number | null>(null)
-
-  async function revealPlate(id: number) {
-    if (revealedPlates[id]) { setRevealedPlates(p => { const n = { ...p }; delete n[id]; return n }); return }
-    setRevealingId(id)
-    try {
-      const res = await fetch(`/api/vehicles/${id}/license-plate`)
-      const { plate } = await res.json()
-      if (plate) setRevealedPlates(p => ({ ...p, [id]: plate }))
-    } finally {
-      setRevealingId(null)
-    }
-  }
+  const [addGarageId, setAddGarageId] = useState<number | null>(null)
+  const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [openGarages, setOpenGarages] = useState<Set<number>>(new Set())
+  const [accessFor, setAccessFor] = useState<number | null>(null)
+  const [leaveConfirm, setLeaveConfirm] = useState<number | null>(null)
+  const [pageError, setPageError] = useState('')
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
@@ -96,13 +77,44 @@ export default function GaragePage() {
   }, [])
 
   async function fetchVehicles() {
-    setLoading(true)
     try {
-      const res = await fetch('/api/vehicles')
-      setVehicles(await res.json())
+      const res = await fetch('/api/garages')
+      if (res.ok) setOverview(await res.json())
+      else setPageError('Could not load your garages. Reload the page to try again.')
+    } catch {
+      setPageError(NETWORK_ERROR)
     } finally {
       setLoading(false)
     }
+  }
+
+  // Runs an action that changes the garage, shows its error if it fails, and reloads the page data.
+  async function act(request: () => Promise<Response>, fallback: string): Promise<boolean> {
+    setPageError('')
+    try {
+      const res = await request()
+      if (!res.ok) setPageError((await res.json().catch(() => null))?.error ?? fallback)
+      await fetchVehicles()
+      return res.ok
+    } catch {
+      setPageError(NETWORK_ERROR)
+      return false
+    }
+  }
+
+  function openAdd(garageId: number | null) {
+    setAddGarageId(garageId)
+    setShowAdd(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function toggleGarage(garageId: number) {
+    setOpenGarages(open => {
+      const next = new Set(open)
+      if (next.has(garageId)) next.delete(garageId)
+      else next.add(garageId)
+      return next
+    })
   }
 
   async function lookupSpecs(
@@ -163,6 +175,7 @@ export default function GaragePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...addForm,
+          ...(addGarageId != null && { garageId: addGarageId }),
           year: addForm.year || null,
           oilFilters: addFilters.length ? JSON.stringify(addFilters) : null,
         }),
@@ -210,19 +223,105 @@ export default function GaragePage() {
     }
   }
 
-  async function setActive(id: number) {
-    await fetch(`/api/vehicles/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ isActive: true }),
-    })
-    await fetchVehicles()
-  }
+  const setActive = (id: number) => act(() => fetch(`/api/vehicles/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ isActive: true }),
+  }), 'Could not set this vehicle as active.')
 
   async function handleDelete(id: number) {
-    await fetch(`/api/vehicles/${id}`, { method: 'DELETE' })
     setDeleteConfirm(null)
-    await fetchVehicles()
+    await act(() => fetch(`/api/vehicles/${id}`, { method: 'DELETE' }), 'Could not delete this vehicle.')
+  }
+
+  async function leaveGarage(garageId: number) {
+    setLeaveConfirm(null)
+    await act(() => fetch(`/api/garages/${garageId}/leave`, { method: 'POST' }), 'Could not leave this garage.')
+  }
+
+  function startEdit(v: GarageCar) {
+    setEditId(v.id)
+    setEditError('')
+    setEditForm({
+      name: v.name, year: v.year?.toString() ?? '', make: v.make ?? '',
+      model: v.model ?? '', color: v.color ?? '', licensePlate: '',
+      initialMileage: v.initialMileage?.toString() ?? '',
+      vehicleType: v.vehicleType ?? '', engineType: v.engineType ?? '',
+      oilType: v.oilType ?? '', tireSize: v.tireSize ?? '', trimLevel: v.trimLevel ?? '',
+    })
+    setEditFilters(parseFilters(v.oilFilters))
+  }
+
+  // One car as a compact row that opens in place to its details and the actions the user's level allows.
+  function renderCar(v: GarageCar) {
+    const isActive = overview?.active?.id === v.id
+    const expanded = expandedId === v.id
+    return (
+      <div>
+        <button
+          type="button"
+          className="w-full min-h-[52px] flex items-center justify-between gap-3 text-left"
+          aria-expanded={expanded}
+          onClick={() => setExpandedId(expanded ? null : v.id)}
+        >
+          <span className="font-display text-xl tracking-wide text-white truncate">{v.name}</span>
+          {isActive ? (
+            <span className="font-condensed text-[11px] tracking-[0.1em] uppercase bg-emerald-900/30 text-emerald-300 border border-emerald-900/60 rounded-full px-2 py-0.5">
+              Active
+            </span>
+          ) : (
+            <span className="font-condensed text-sm text-gray-400">{v.fillupCount} fill-up{v.fillupCount !== 1 ? 's' : ''} ›</span>
+          )}
+        </button>
+        {expanded && (
+          <div className="pb-4 space-y-3">
+            {editId === v.id ? (
+              <form onSubmit={handleEdit} className="space-y-4">
+                <p className={labelCls}>Edit {v.name}</p>
+                <VehicleFormFields idPrefix={`edit-${v.id}`} form={editForm} setForm={setEditForm} filters={editFilters} setFilters={setEditFilters} />
+                <LookupButton
+                  disabled={!editForm.year || !editForm.make || !editForm.model}
+                  loading={editLookingUp}
+                  onClick={() => lookupSpecs(editForm, setEditForm, setEditFilters, setEditLookingUp, 'edit')}
+                />
+                {editError && <p role="alert" className="text-sm text-red-400">{editError}</p>}
+                <div className="flex gap-3">
+                  <Button type="submit" variant="primary" disabled={saving} className="flex-1">
+                    {saving ? 'Saving…' : 'Save'}
+                  </Button>
+                  <Button onClick={() => setEditId(null)}>Cancel</Button>
+                </div>
+              </form>
+            ) : deleteConfirm === v.id ? (
+              <div role="alertdialog" aria-labelledby={`del-${v.id}`} className="space-y-4">
+                <p id={`del-${v.id}`} className="text-white">
+                  Delete <strong>{v.name}</strong>
+                  {v.fillupCount > 0 && <> and its {v.fillupCount} fill-up{v.fillupCount !== 1 ? 's' : ''}</>}?
+                </p>
+                <p className="text-sm text-gray-400">Service records are deleted too. This can&apos;t be undone.</p>
+                <div className="flex gap-3">
+                  <Button variant="destructive" className="flex-1" onClick={() => handleDelete(v.id)}>Delete Vehicle</Button>
+                  <Button onClick={() => setDeleteConfirm(null)}>Cancel</Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <CarDetails car={v} />
+                <div className="flex flex-wrap gap-2">
+                  {canLog(v.level) && !isActive && <Button size="sm" variant="primary" onClick={() => setActive(v.id)}>Set as active</Button>}
+                  <Link href={`/garage/${v.id}`} className={cn('inline-flex items-center min-h-[44px] sm:min-h-[36px] px-3 rounded-lg border border-line',
+                    'font-condensed text-xs tracking-wider uppercase text-gray-300 hover:text-white hover:border-gray-500')}>
+                    Full details
+                  </Link>
+                  {canManage(v.level) && <Button size="sm" onClick={() => startEdit(v)}>Edit</Button>}
+                  {canManage(v.level) && <Button size="sm" variant="destructive" onClick={() => setDeleteConfirm(v.id)}>Delete</Button>}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    )
   }
 
   if (status === 'loading' || loading) return <GarageSkeleton />
@@ -234,8 +333,8 @@ export default function GaragePage() {
           <p className="font-condensed text-xs tracking-[0.15em] uppercase text-red-500 mb-1">My Garage</p>
           <h1 className="font-display text-5xl tracking-wide text-white">VEHICLES</h1>
         </div>
-        {!showAdd && vehicles.length > 0 && (
-          <Button variant="primary" onClick={() => setShowAdd(true)} className="w-full sm:w-auto">
+        {!showAdd && overview && overview.own.cars.length > 0 && (
+          <Button variant="primary" onClick={() => openAdd(null)} className="w-full sm:w-auto">
             + Add Vehicle
           </Button>
         )}
@@ -246,7 +345,9 @@ export default function GaragePage() {
         <Panel className="relative overflow-hidden border-red-900/50 p-5 sm:p-6">
           <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-red-600/50 to-transparent" />
           <form onSubmit={handleAdd} className="space-y-4">
-            <p className={cn(labelCls, 'text-red-400')}>New Vehicle</p>
+            <p className={cn(labelCls, 'text-red-400')}>
+              New vehicle{addGarageId != null && overview && ` in ${overview.shared.find(g => g.garageId === addGarageId)?.ownerLabel}'s garage`}
+            </p>
             <VehicleFormFields idPrefix="add" form={addForm} setForm={setAddForm} filters={addFilters} setFilters={setAddFilters} />
             <LookupButton
               disabled={!addForm.year || !addForm.make || !addForm.model}
@@ -258,7 +359,7 @@ export default function GaragePage() {
               <Button type="submit" variant="primary" disabled={adding} className="flex-1">
                 {adding ? 'Adding…' : 'Add Vehicle'}
               </Button>
-              <Button onClick={() => { setShowAdd(false); setAddForm(emptyForm); setAddFilters([]) }}>
+              <Button onClick={() => { setShowAdd(false); setAddGarageId(null); setAddForm(emptyForm); setAddFilters([]) }}>
                 Cancel
               </Button>
             </div>
@@ -266,127 +367,99 @@ export default function GaragePage() {
         </Panel>
       )}
 
-      {vehicles.length === 0 && !showAdd && (
+      {pageError && <p role="alert" className="text-sm text-red-400">{pageError}</p>}
+
+      {overview?.active && <ActiveCarCard car={overview.active} />}
+
+      {overview && overview.own.cars.length === 0 && overview.shared.length === 0 && !showAdd && (
         <EmptyState
           title="No vehicles yet"
           body="Add your first vehicle to start tracking fuel economy and service."
-          action={<Button variant="primary" onClick={() => setShowAdd(true)}>+ Add Vehicle</Button>}
+          action={<Button variant="primary" onClick={() => openAdd(null)}>+ Add Vehicle</Button>}
         />
       )}
 
-      <ul className="space-y-3">
-        {vehicles.map(v => (
-          <li key={v.id}>
-            <Panel className="p-5">
-              {editId === v.id ? (
-                <form onSubmit={handleEdit} className="space-y-4">
-                  <p className={labelCls}>Edit {v.name}</p>
-                  <VehicleFormFields idPrefix={`edit-${v.id}`} form={editForm} setForm={setEditForm} filters={editFilters} setFilters={setEditFilters} />
-                  <LookupButton
-                    disabled={!editForm.year || !editForm.make || !editForm.model}
-                    loading={editLookingUp}
-                    onClick={() => lookupSpecs(editForm, setEditForm, setEditFilters, setEditLookingUp, 'edit')}
-                  />
-                  {editError && <p role="alert" className="text-sm text-red-400">{editError}</p>}
-                  <div className="flex gap-3">
-                    <Button type="submit" variant="primary" disabled={saving} className="flex-1">
-                      {saving ? 'Saving…' : 'Save'}
-                    </Button>
-                    <Button onClick={() => setEditId(null)}>Cancel</Button>
-                  </div>
-                </form>
-              ) : deleteConfirm === v.id ? (
-                <div role="alertdialog" aria-labelledby={`del-${v.id}`} className="space-y-4">
-                  <p id={`del-${v.id}`} className="text-white">
-                    Delete <strong>{v.name}</strong>
-                    {v.fillupCount > 0 && <> and its {v.fillupCount} fill-up{v.fillupCount !== 1 ? 's' : ''}</>}?
-                  </p>
-                  <p className="text-sm text-gray-400">Service records are deleted too. This can&apos;t be undone.</p>
-                  <div className="flex gap-3">
-                    <Button variant="destructive" className="flex-1" onClick={() => handleDelete(v.id)}>Delete Vehicle</Button>
-                    <Button onClick={() => setDeleteConfirm(null)}>Cancel</Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-start gap-3">
-                  <Link href={`/garage/${v.id}`} className="group min-w-0 flex-1 block">
-                    <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                      <span className="font-display text-2xl tracking-wide text-white group-hover:text-red-400 transition-colors">
-                        {v.name}
+      {overview && (overview.own.cars.length > 0 || overview.shared.length > 0) && (
+        <section aria-labelledby="my-garage" className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="my-garage" className={labelCls}>
+              My garage · {overview.own.cars.length} car{overview.own.cars.length === 1 ? '' : 's'}
+            </h2>
+            <Button size="sm" aria-expanded={accessFor === overview.own.garageId}
+              onClick={() => setAccessFor(a => a === overview.own.garageId ? null : overview.own.garageId)}>
+              Access · {overview.own.accessCount}
+            </Button>
+          </div>
+          {accessFor === overview.own.garageId && <AccessPanel garageId={overview.own.garageId} isOwner onChange={fetchVehicles} />}
+          <Panel className="px-4 py-1">
+            <ul className="divide-y divide-line">
+              {overview.own.cars.map(car => <li key={car.id}>{renderCar(car)}</li>)}
+            </ul>
+            <div className="py-3">
+              <Button className="w-full" onClick={() => openAdd(null)}>+ Add vehicle</Button>
+            </div>
+          </Panel>
+        </section>
+      )}
+
+      {overview && overview.shared.length > 0 && (
+        <section aria-labelledby="shared-garages" className="space-y-2">
+          <h2 id="shared-garages" className={labelCls}>Shared with me</h2>
+          <ul className="space-y-2">
+            {overview.shared.map(g => {
+              const open = openGarages.has(g.garageId)
+              return (
+                <li key={g.garageId}>
+                  <Panel className="px-4 py-1">
+                    <button
+                      type="button"
+                      className="w-full min-h-[52px] flex items-center justify-between gap-3 text-left"
+                      aria-expanded={open}
+                      onClick={() => toggleGarage(g.garageId)}
+                    >
+                      <span className="min-w-0 truncate">
+                        <span className="text-white">{g.ownerLabel}&apos;s garage</span>
+                        <span className="text-sm text-gray-400"> · {g.cars.length} car{g.cars.length === 1 ? '' : 's'}</span>
                       </span>
-                      {v.isActive && (
-                        <span className="font-condensed text-[11px] tracking-[0.1em] uppercase bg-emerald-900/30 text-emerald-300 border border-emerald-900/60 rounded-full px-2 py-0.5">
-                          Active
-                        </span>
-                      )}
-                    </div>
-                    <div className="font-condensed text-sm text-gray-300 tracking-wide">
-                      {[v.year, v.make, v.model, v.trimLevel, v.color].filter(Boolean).join(' · ')}
-                    </div>
-
-                    {(v.vehicleType || v.engineType || v.oilType || v.tireSize) && (
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        {v.vehicleType && <SpecChip label={v.vehicleType} />}
-                        {v.engineType  && <SpecChip label={v.engineType} />}
-                        {v.oilType     && <SpecChip label={v.oilType} color="amber" />}
-                        {v.tireSize    && <SpecChip label={v.tireSize} />}
+                      <LevelChip level={g.level} />
+                    </button>
+                    {open && (
+                      <div className="pb-3 space-y-3">
+                        {canManage(g.level) && (
+                          <div className="flex gap-2">
+                            <Button size="sm" aria-expanded={accessFor === g.garageId}
+                              onClick={() => setAccessFor(a => a === g.garageId ? null : g.garageId)}>Access</Button>
+                            <Button size="sm" onClick={() => openAdd(g.garageId)}>+ Add vehicle</Button>
+                          </div>
+                        )}
+                        {accessFor === g.garageId && <AccessPanel garageId={g.garageId} isOwner={false} onChange={fetchVehicles} />}
+                        {g.cars.length > 0 && (
+                          <ul className="divide-y divide-line border-t border-line">
+                            {g.cars.map(car => <li key={car.id}>{renderCar(car)}</li>)}
+                          </ul>
+                        )}
+                        {leaveConfirm === g.garageId ? (
+                          <div role="alertdialog" aria-labelledby={`leave-${g.garageId}`} className="space-y-3 rounded-xl border border-red-900/60 p-3">
+                            <p id={`leave-${g.garageId}`} className="text-sm text-white">
+                              Leave {g.ownerLabel}&apos;s garage? You lose access to its cars. Entries you added stay in the garage.
+                            </p>
+                            <div className="flex gap-2">
+                              <Button variant="destructive" size="sm" onClick={() => leaveGarage(g.garageId)}>Leave garage</Button>
+                              <Button size="sm" onClick={() => setLeaveConfirm(null)}>Cancel</Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <Button variant="ghost" size="sm" onClick={() => setLeaveConfirm(g.garageId)}>Leave garage</Button>
+                        )}
                       </div>
                     )}
-
-                    {v.oilFilters && parseFilters(v.oilFilters).length > 0 && (
-                      <div className="mt-2 font-condensed text-sm text-gray-400">
-                        Oil filter: {parseFilters(v.oilFilters).map(f => `${f.brand} ${f.number}`).join(' · ')}
-                      </div>
-                    )}
-
-                    <div className="font-condensed text-sm text-gray-400 mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
-                      <span>{v.fillupCount} fill-up{v.fillupCount !== 1 ? 's' : ''}</span>
-                      {v.initialMileage != null && <span>Odometer at purchase: {v.initialMileage.toLocaleString()} mi</span>}
-                    </div>
-                  </Link>
-
-                  <VehicleMenu
-                    name={v.name}
-                    isActive={v.isActive}
-                    onSetActive={() => setActive(v.id)}
-                    onEdit={() => {
-                      setEditId(v.id)
-                      setEditError('')
-                      setEditForm({
-                        name: v.name, year: v.year?.toString() ?? '', make: v.make ?? '',
-                        model: v.model ?? '', color: v.color ?? '', licensePlate: '',
-                        initialMileage: v.initialMileage?.toString() ?? '',
-                        vehicleType: v.vehicleType ?? '', engineType: v.engineType ?? '',
-                        oilType: v.oilType ?? '', tireSize: v.tireSize ?? '', trimLevel: v.trimLevel ?? '',
-                      })
-                      setEditFilters(parseFilters(v.oilFilters))
-                    }}
-                    onDelete={() => setDeleteConfirm(v.id)}
-                  />
-                </div>
-              )}
-
-              {/* License plate lives outside the card link so revealing it doesn't navigate */}
-              {editId !== v.id && deleteConfirm !== v.id && v.licensePlate && (
-                <div className="mt-2 flex items-center gap-1 font-condensed text-sm text-gray-400">
-                  <span>Plate</span>
-                  {revealedPlates[v.id]
-                    ? <span className="text-gray-200">{revealedPlates[v.id]}</span>
-                    : <span aria-hidden="true">••• ••••</span>}
-                  <button
-                    onClick={() => revealPlate(v.id)}
-                    disabled={revealingId === v.id}
-                    className="w-11 h-11 -my-3 inline-flex items-center justify-center text-gray-400 hover:text-white transition-colors"
-                    aria-label={revealedPlates[v.id] ? 'Hide license plate' : 'Show license plate'}
-                  >
-                    {revealingId === v.id ? '…' : <EyeIcon open={!!revealedPlates[v.id]} />}
-                  </button>
-                </div>
-              )}
-            </Panel>
-          </li>
-        ))}
-      </ul>
+                  </Panel>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* Trim picker: bottom sheet on phones, centered dialog on larger screens */}
       {lookupCandidates.length > 1 && (
@@ -435,83 +508,6 @@ function GarageSkeleton() {
       <div className="h-16 w-48 rounded-xl bg-panel" />
       {[0, 1].map(i => <div key={i} className="h-36 rounded-2xl bg-panel border border-line" />)}
     </div>
-  )
-}
-
-function VehicleMenu({ name, isActive, onSetActive, onEdit, onDelete }: {
-  name: string; isActive: boolean; onSetActive: () => void; onEdit: () => void; onDelete: () => void
-}) {
-  const [open, setOpen] = useState(false)
-  const run = (fn: () => void) => () => { setOpen(false); fn() }
-  return (
-    <div className="relative shrink-0">
-      <button
-        type="button"
-        aria-label={`Actions for ${name}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen(o => !o)}
-        className="w-11 h-11 -mr-2 -mt-2 inline-flex items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-colors text-xl leading-none"
-      >
-        ⋯
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div role="menu" className="absolute right-0 top-10 z-40 w-44 origin-top-right rounded-xl border border-line bg-panel/95 backdrop-blur-xl shadow-2xl py-1">
-            {!isActive && <MenuItem onClick={run(onSetActive)}>Set as active</MenuItem>}
-            <MenuItem onClick={run(onEdit)}>Edit</MenuItem>
-            <MenuItem onClick={run(onDelete)} destructive>Delete…</MenuItem>
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-function MenuItem({ children, onClick, destructive }: { children: React.ReactNode; onClick: () => void; destructive?: boolean }) {
-  return (
-    <button
-      role="menuitem"
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'w-full min-h-[44px] px-4 text-left font-condensed text-sm tracking-wide uppercase transition-colors hover:bg-white/5',
-        destructive ? 'text-red-400' : 'text-gray-200',
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function EyeIcon({ open }: { open: boolean }) {
-  if (!open) {
-    return (
-      <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    )
-  }
-  return (
-    <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3 3l18 18" />
-      <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
-      <path d="M9.9 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a17.5 17.5 0 0 1-4.1 4.9" />
-      <path d="M6.1 6.1A17.6 17.6 0 0 0 2 12s3.5 7 10 7a10.9 10.9 0 0 0 2.1-.1" />
-    </svg>
-  )
-}
-
-function SpecChip({ label, color = 'default' }: { label: string; color?: 'default' | 'amber' }) {
-  const cls = color === 'amber'
-    ? 'bg-amber-900/20 border-amber-900/40 text-amber-300'
-    : 'bg-ink border-line text-gray-300'
-  return (
-    <span className={`font-condensed text-xs tracking-[0.08em] uppercase border rounded-md px-2 py-0.5 ${cls}`}>
-      {label}
-    </span>
   )
 }
 

@@ -34,7 +34,7 @@ describe.skipIf(!url)('garage overview', () => {
     await share(db, zed.garageId, ann.userId, 'view')
     await share(db, ann.garageId, zed.userId, 'view')
     const o = await getGarageOverview(db, ann.userId)
-    expect(o.own).toEqual({ garageId: ann.garageId, accessCount: 1, cars: [expect.objectContaining({ name: 'Van', level: 'own' })] })
+    expect(o.own).toEqual({ garageId: ann.garageId, accessCount: 1, cars: [expect.objectContaining({ name: 'Van', level: 'own', fillupCount: 0 })] })
     expect(o.shared.map(s => [s.ownerLabel, s.level, s.cars.map(c => c.name)])).toEqual([
       ['Bob', 'log', ['Truck']], ['Zed', 'view', []],
     ])

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { db as appDb } from '@/db'
 import { fillups, garageAccess, garages, maintenance, users } from '@/db/schema'
 import { getActiveVehicleId, getOwnGarageId, listReachableVehicles, userLabel, type AccessLevel, type VehicleWithLevel } from './access'
@@ -6,10 +6,11 @@ import { getActiveVehicleId, getOwnGarageId, listReachableVehicles, userLabel, t
 type Db = typeof appDb
 
 export type CarStats = { fillupCount: number; avgMpg: number | null; milesSinceOilChange: number | null }
-export type SharedGarage = { garageId: number; ownerLabel: string; level: AccessLevel; cars: VehicleWithLevel[] }
+export type GarageCar = VehicleWithLevel & { fillupCount: number }
+export type SharedGarage = { garageId: number; ownerLabel: string; level: AccessLevel; cars: GarageCar[] }
 export type GarageOverview = {
   active: (VehicleWithLevel & CarStats) | null
-  own: { garageId: number; accessCount: number; cars: VehicleWithLevel[] }
+  own: { garageId: number; accessCount: number; cars: GarageCar[] }
   shared: SharedGarage[]
 }
 
@@ -36,7 +37,7 @@ async function carStats(db: Db, vehicleId: number): Promise<CarStats> {
 
 /** Everything the garage page shows: the active car with stats, the user's garage, and garages shared with them. */
 export async function getGarageOverview(db: Db, userId: number): Promise<GarageOverview> {
-  const [ownGarageId, cars, activeId, sharedRows] = await Promise.all([
+  const [ownGarageId, reachable, activeId, sharedRows] = await Promise.all([
     getOwnGarageId(db, userId),
     listReachableVehicles(db, userId),
     getActiveVehicleId(db, userId),
@@ -48,8 +49,13 @@ export async function getGarageOverview(db: Db, userId: number): Promise<GarageO
       .orderBy(sql`lower(${userLabel})`, asc(garageAccess.garageId)),
   ])
   const [{ accessCount }] = await db.select({ accessCount: count() }).from(garageAccess).where(eq(garageAccess.garageId, ownGarageId))
+  const counts = reachable.length
+    ? await db.select({ vehicleId: fillups.vehicleId, n: count() }).from(fillups)
+      .where(inArray(fillups.vehicleId, reachable.map(c => c.id))).groupBy(fillups.vehicleId)
+    : []
+  const cars = reachable.map(c => ({ ...c, fillupCount: counts.find(r => r.vehicleId === c.id)?.n ?? 0 }))
 
-  const activeCar = cars.find(c => c.id === activeId)
+  const activeCar = reachable.find(c => c.id === activeId)
   return {
     active: activeCar ? { ...activeCar, ...await carStats(db, activeCar.id) } : null,
     own: { garageId: ownGarageId, accessCount, cars: cars.filter(c => c.garageId === ownGarageId) },
