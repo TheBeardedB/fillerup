@@ -1,123 +1,146 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
-import { drizzle } from 'drizzle-orm/node-postgres'
-import { migrate } from 'drizzle-orm/node-postgres/migrator'
-import { eq, sql } from 'drizzle-orm'
-import { Pool } from 'pg'
+import { eq } from 'drizzle-orm'
+import type { Pool } from 'pg'
 import * as schema from '@/db/schema'
 import {
-  canDeleteVehicle, findAccessibleVehicle, getActiveVehicleId, getGarageId, listGarageVehicles, setActiveVehicle,
+  can, canDeleteVehicle, canEditEntry, garageLevel, getActiveVehicleId, getOwnGarageId, listReachableVehicles,
+  setActiveVehicle, userLabel, vehicleAccess, type AccessLevel, type Action,
 } from '../access'
+import { addCar, addUser, openTestDb, resetDb, share, type TestDb } from './fixtures'
 
 const url = process.env.TEST_DATABASE_URL
 
-describe.skipIf(!url)('garage access', () => {
-  let pool: Pool
-  let db: any
-
-  beforeAll(async () => {
-    pool = new Pool({ connectionString: url })
-    db = drizzle(pool, { schema })
-    await migrate(db, { migrationsFolder: './drizzle' })
-  })
-  afterAll(async () => { await pool.end() })
-  beforeEach(async () => {
-    await db.execute(sql`TRUNCATE accounts, invites, fillups, maintenance, vehicles, garage_members, garages, users RESTART IDENTITY CASCADE`)
-  })
-
-  async function addUser(name: string, garageId?: number): Promise<{ userId: number; garageId: number }> {
-    const [u] = await db.insert(schema.users).values({ name }).returning()
-    if (garageId === undefined) {
-      const [g] = await db.insert(schema.garages).values({ createdBy: u.id }).returning()
-      garageId = g.id as number
+describe('can and canEditEntry', () => {
+  it('can follows the spec table', () => {
+    const allowed: Record<Action, AccessLevel[]> = {
+      view: ['view', 'log', 'manage', 'own'],
+      revealPlate: ['log', 'manage', 'own'],
+      log: ['log', 'manage', 'own'],
+      editAnyEntry: ['manage', 'own'],
+      manageCars: ['manage', 'own'],
+      manageAccess: ['manage', 'own'],
     }
-    await db.insert(schema.garageMembers).values({ userId: u.id, garageId })
-    return { userId: u.id, garageId }
-  }
-
-  async function addCar(owner: { userId: number; garageId: number }, name: string): Promise<schema.Vehicle> {
-    const [v] = await db.insert(schema.vehicles).values({ userId: owner.userId, garageId: owner.garageId, name }).returning()
-    return v
-  }
-
-  it('getGarageId returns the member garage and throws for a user without one', async () => {
-    const ann = await addUser('Ann')
-    expect(await getGarageId(db, ann.userId)).toBe(ann.garageId)
-    const [loner] = await db.insert(schema.users).values({ name: 'Loner' }).returning()
-    await expect(getGarageId(db, loner.id)).rejects.toThrow(/no garage/i)
+    for (const [action, levels] of Object.entries(allowed) as [Action, AccessLevel[]][]) {
+      for (const level of ['view', 'log', 'manage', 'own'] as AccessLevel[]) {
+        expect([action, level, can(level, action)]).toEqual([action, level, levels.includes(level)])
+      }
+    }
   })
 
-  it('listGarageVehicles returns every car in the garage by name and none from another garage', async () => {
-    const ann = await addUser('Ann')
-    const bob = await addUser('Bob', ann.garageId)
-    const eve = await addUser('Eve')
-    await addCar(ann, 'Van')
-    await addCar(bob, 'Bike')
-    await addCar(eve, 'Truck')
-    expect((await listGarageVehicles(db, bob.userId)).map((v) => v.name)).toEqual(['Bike', 'Van'])
+  it("canEditEntry: log only own, null adder is nobody's", () => {
+    expect(canEditEntry('log', 7, 7)).toBe(true)
+    expect(canEditEntry('log', 7, 8)).toBe(false)
+    expect(canEditEntry('log', 7, null)).toBe(false)
+    expect(canEditEntry('view', 7, 7)).toBe(false)
+    expect(canEditEntry('manage', 7, null)).toBe(true)
+    expect(canEditEntry('own', 7, 8)).toBe(true)
+  })
+})
+
+describe.skipIf(!url)('garage access levels', () => {
+  let pool: Pool
+  let db: TestDb
+
+  beforeAll(async () => { ({ pool, db } = await openTestDb(url!)) })
+  afterAll(async () => { await pool.end() })
+  beforeEach(async () => { await resetDb(db) })
+
+  it('getOwnGarageId returns the owned garage', async () => {
+    const ann = await addUser(db, 'Ann')
+    expect(await getOwnGarageId(db, ann.userId)).toBe(ann.garageId)
   })
 
-  it('findAccessibleVehicle returns a car in the same garage and null for another garage', async () => {
-    const ann = await addUser('Ann')
-    const bob = await addUser('Bob', ann.garageId)
-    const eve = await addUser('Eve')
-    const van = await addCar(ann, 'Van')
-    const truck = await addCar(eve, 'Truck')
-    expect((await findAccessibleVehicle(db, bob.userId, van.id))?.id).toBe(van.id)
-    expect(await findAccessibleVehicle(db, bob.userId, truck.id)).toBeNull()
-    expect(await findAccessibleVehicle(db, bob.userId, 999)).toBeNull()
+  it('garageLevel returns own, each shared level, and null', async () => {
+    const ann = await addUser(db, 'Ann')
+    const bob = await addUser(db, 'Bob')
+    const cat = await addUser(db, 'Cat')
+    const eve = await addUser(db, 'Eve')
+    await share(db, ann.garageId, bob.userId, 'log')
+    await share(db, ann.garageId, cat.userId, 'manage')
+    expect(await garageLevel(db, ann.userId, ann.garageId)).toBe('own')
+    expect(await garageLevel(db, bob.userId, ann.garageId)).toBe('log')
+    expect(await garageLevel(db, cat.userId, ann.garageId)).toBe('manage')
+    expect(await garageLevel(db, eve.userId, ann.garageId)).toBeNull()
   })
 
-  it('canDeleteVehicle allows owner and creator, refuses other members', async () => {
-    const ann = await addUser('Ann')
-    const bob = await addUser('Bob', ann.garageId)
-    const cat = await addUser('Cat', ann.garageId)
-    await addCar(ann, 'Van')
-    const bike = await addCar(bob, 'Bike')
-    expect(await canDeleteVehicle(db, bob.userId, bike)).toBe('ok')
-    expect(await canDeleteVehicle(db, ann.userId, bike)).toBe('ok')
-    expect(await canDeleteVehicle(db, cat.userId, bike)).toBe('not_allowed')
+  it('listReachableVehicles lists own then shared with level and owner label', async () => {
+    const ann = await addUser(db, 'Ann')
+    const bob = await addUser(db, 'Bob')
+    const zed = await addUser(db, '', { email: 'zed@example.com' })
+    const eve = await addUser(db, 'Eve')
+    await addCar(db, bob.garageId, bob.userId, 'Van')
+    await addCar(db, zed.garageId, zed.userId, 'Bike')
+    await addCar(db, ann.garageId, ann.userId, 'Truck')
+    await addCar(db, eve.garageId, eve.userId, 'Hidden')
+    await share(db, bob.garageId, ann.userId, 'view')
+    await share(db, zed.garageId, ann.userId, 'log')
+    const cars = await listReachableVehicles(db, ann.userId)
+    expect(cars.map(c => [c.name, c.level, c.ownerLabel])).toEqual([
+      ['Truck', 'own', 'Ann'], ['Bike', 'log', 'z•••@example.com'], ['Van', 'view', 'Bob'],
+    ])
   })
 
-  it('canDeleteVehicle refuses the last car in the garage', async () => {
-    const ann = await addUser('Ann')
-    await addUser('Bob', ann.garageId)
-    const van = await addCar(ann, 'Van')
+  it('vehicleAccess is null for an unshared garage', async () => {
+    const ann = await addUser(db, 'Ann')
+    const eve = await addUser(db, 'Eve')
+    const van = await addCar(db, ann.garageId, ann.userId, 'Van')
+    expect(await vehicleAccess(db, eve.userId, van.id)).toBeNull()
+    await share(db, ann.garageId, eve.userId, 'view')
+    expect(await vehicleAccess(db, eve.userId, van.id)).toEqual({ vehicle: expect.objectContaining({ id: van.id }), level: 'view' })
+    expect(await vehicleAccess(db, eve.userId, 999)).toBeNull()
+  })
+
+  it('canDeleteVehicle: manage and own only, never the last car', async () => {
+    const ann = await addUser(db, 'Ann')
+    const bob = await addUser(db, 'Bob')
+    const cat = await addUser(db, 'Cat')
+    await share(db, ann.garageId, bob.userId, 'log')
+    await share(db, ann.garageId, cat.userId, 'manage')
+    const van = await addCar(db, ann.garageId, bob.userId, 'Van')
     expect(await canDeleteVehicle(db, ann.userId, van)).toBe('last_vehicle')
-  })
-
-  it('canDeleteVehicle counts every car in the garage, whoever owns it', async () => {
-    const ann = await addUser('Ann')
-    const bob = await addUser('Bob', ann.garageId)
-    const van = await addCar(ann, 'Van')
-    await addCar(bob, 'Bike')
+    await addCar(db, ann.garageId, ann.userId, 'Bike')
+    expect(await canDeleteVehicle(db, bob.userId, van)).toBe('not_allowed')
+    expect(await canDeleteVehicle(db, cat.userId, van)).toBe('ok')
     expect(await canDeleteVehicle(db, ann.userId, van)).toBe('ok')
   })
 
-  it('getActiveVehicleId ignores a car outside the garage', async () => {
-    const ann = await addUser('Ann')
-    const eve = await addUser('Eve')
-    await addCar(ann, 'Van')
-    const bike = await addCar(ann, 'Bike')
-    const truck = await addCar(eve, 'Truck')
-    await db.update(schema.users).set({ activeVehicleId: truck.id }).where(eq(schema.users.id, ann.userId))
-    expect(await getActiveVehicleId(db, ann.userId)).toBe(bike.id)
-  })
-
-  it('getActiveVehicleId returns null for an empty garage', async () => {
-    const ann = await addUser('Ann')
-    expect(await getActiveVehicleId(db, ann.userId)).toBeNull()
-  })
-
-  it('setActiveVehicle stores an accessible car and refuses a car outside the garage', async () => {
-    const ann = await addUser('Ann')
-    const bob = await addUser('Bob', ann.garageId)
-    const eve = await addUser('Eve')
-    await addCar(ann, 'Bike')
-    const van = await addCar(ann, 'Van')
-    const truck = await addCar(eve, 'Truck')
+  it('getActiveVehicleId falls back when access is lost', async () => {
+    const ann = await addUser(db, 'Ann')
+    const bob = await addUser(db, 'Bob')
+    await addCar(db, bob.garageId, bob.userId, 'Zephyr')
+    const scooter = await addCar(db, bob.garageId, bob.userId, 'Scooter')
+    const van = await addCar(db, ann.garageId, ann.userId, 'Van')
+    await share(db, ann.garageId, bob.userId, 'log')
     expect(await setActiveVehicle(db, bob.userId, van.id)).toBe(true)
     expect(await getActiveVehicleId(db, bob.userId)).toBe(van.id)
-    expect(await setActiveVehicle(db, bob.userId, truck.id)).toBe(false)
-    expect(await getActiveVehicleId(db, bob.userId)).toBe(van.id)
+
+    await db.delete(schema.garageAccess).where(eq(schema.garageAccess.userId, bob.userId))
+    expect(await getActiveVehicleId(db, bob.userId)).toBe(scooter.id)
+  })
+
+  it('getActiveVehicleId ignores a view-only car', async () => {
+    const ann = await addUser(db, 'Ann')
+    const bob = await addUser(db, 'Bob')
+    const van = await addCar(db, ann.garageId, ann.userId, 'Van')
+    await share(db, ann.garageId, bob.userId, 'view')
+    await db.update(schema.users).set({ activeVehicleId: van.id }).where(eq(schema.users.id, bob.userId))
+    expect(await getActiveVehicleId(db, bob.userId)).toBeNull()
+  })
+
+  it('setActiveVehicle refuses view and unshared cars', async () => {
+    const ann = await addUser(db, 'Ann')
+    const bob = await addUser(db, 'Bob')
+    const eve = await addUser(db, 'Eve')
+    const van = await addCar(db, ann.garageId, ann.userId, 'Van')
+    await share(db, ann.garageId, bob.userId, 'view')
+    expect(await setActiveVehicle(db, bob.userId, van.id)).toBe(false)
+    expect(await setActiveVehicle(db, eve.userId, van.id)).toBe(false)
+  })
+
+  it('userLabel masks an email when the name is empty', async () => {
+    await addUser(db, '', { email: 'nina@example.com' })
+    await addUser(db, 'Ann', { email: 'ann@example.com' })
+    const rows = await db.select({ label: userLabel }).from(schema.users).orderBy(schema.users.id)
+    expect(rows.map(r => r.label)).toEqual(['n•••@example.com', 'Ann'])
   })
 })
