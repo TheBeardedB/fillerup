@@ -4,7 +4,7 @@ import { format, parseISO } from 'date-fns'
 import { useSession } from 'next-auth/react'
 import type { Fillup } from '@/db/schema'
 import { fmt, fmtCurrency } from '@/lib/utils'
-import { Button, Field, inputCls, labelCls } from './ui'
+import { Button, Field, dateInputCls, inputCls, labelCls } from './ui'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -238,7 +238,7 @@ function EditCard({ row, onSave, onCancel }: { row: Fillup; onSave: (v: EditValu
       <p className={labelCls}>Edit fill-up</p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Date" htmlFor={id('date')} className="col-span-2">
-          <input id={id('date')} type="date" required value={v.date} onChange={set('date')} className={inputCls} />
+          <input id={id('date')} type="date" required value={v.date} onChange={set('date')} className={cn(inputCls, dateInputCls)} />
         </Field>
         <Field label="Odometer" htmlFor={id('odo')} className="col-span-2">
           <input id={id('odo')} type="number" inputMode="decimal" step="0.1" min="0" required value={v.odometer} onChange={set('odometer')} className={inputCls} />

@@ -73,6 +73,15 @@ export const inputCls = cn(
   'focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-900',
 )
 
+// iOS Safari draws date inputs with their own minimum width, inner padding and centred value, so
+// the closed field comes out wider and taller than the text inputs around it. Add to type="date".
+export const dateInputCls = cn(
+  'appearance-none min-w-0',
+  '[&::-webkit-date-and-time-value]:text-left [&::-webkit-datetime-edit]:p-0',
+  '[&::-webkit-datetime-edit-month-field]:py-0 [&::-webkit-datetime-edit-day-field]:py-0',
+  '[&::-webkit-datetime-edit-year-field]:py-0 [&::-webkit-datetime-edit-text]:py-0',
+)
+
 export function Field({
   label, htmlFor, children, className,
 }: { label: string; htmlFor: string; children: React.ReactNode; className?: string }) {

@@ -4,7 +4,7 @@ import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { calcDerived, fmt, fmtCurrency } from '@/lib/utils'
-import { Button, Chip, Field, Panel, inputCls as baseInputCls } from '@/components/ui'
+import { Button, Chip, Field, Panel, dateInputCls, inputCls as baseInputCls } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
 interface Vehicle { id: number; name: string; isActive: boolean }
@@ -111,7 +111,7 @@ export default function EntryPage() {
             type="date"
             value={form.date}
             onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
-            className={inputCls}
+            className={cn(inputCls, dateInputCls)}
             required
           />
         </Field>

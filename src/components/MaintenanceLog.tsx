@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { format, parseISO, differenceInDays } from 'date-fns'
 import { useSession } from 'next-auth/react'
 import type { Maintenance, Vehicle } from '@/db/schema'
-import { Button, Chip, EmptyState, Field, Panel, inputCls, labelCls } from './ui'
+import { Button, Chip, EmptyState, Field, Panel, dateInputCls, inputCls, labelCls } from './ui'
 import { RowActions } from './FillupTable'
 import { cn, relativeDays } from '@/lib/utils'
 
@@ -169,7 +169,7 @@ function ServiceForm({
         {/* Common fields */}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Date" htmlFor={fid('date')}>
-            <input id={fid('date')} type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className={inputCls} required />
+            <input id={fid('date')} type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className={cn(inputCls, dateInputCls)} required />
           </Field>
           <Field label="Odometer (mi)" htmlFor={fid('odo')}>
             <input id={fid('odo')} type="number" inputMode="numeric" value={form.odometer} onChange={e => setForm(f => ({ ...f, odometer: e.target.value }))} placeholder="94500" className={inputCls} />
