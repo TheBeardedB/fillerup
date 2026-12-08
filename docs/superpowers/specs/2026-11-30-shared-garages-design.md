@@ -1,6 +1,6 @@
 # Shared garages design
 
-Date: 2026-11-30. Status: draft for approval.
+Date: 2026-11-30. Status: PR 1 shipped; the rest is superseded by `2026-12-08-garage-access-design.md`.
 
 ## Intent
 
