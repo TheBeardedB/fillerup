@@ -1,18 +1,18 @@
 import { asc } from 'drizzle-orm'
 import { db } from './index'
-import { garageMembers, vehicles } from './schema'
+import { garages, vehicles } from './schema'
 
 async function seed() {
   const existing = await db.select().from(vehicles)
-  const [firstMember] = await db.select().from(garageMembers).orderBy(asc(garageMembers.userId)).limit(1)
+  const [firstGarage] = await db.select().from(garages).orderBy(asc(garages.id)).limit(1)
   if (existing.length > 0) {
     console.log('Vehicles already exist, skipping seed')
-  } else if (!firstMember) {
+  } else if (!firstGarage) {
     console.log('No user exists yet, skipping seed: sign in once, then run it again')
   } else {
     await db.insert(vehicles).values({
-      userId:         firstMember.userId,
-      garageId:       firstMember.garageId,
+      userId:         firstGarage.ownerId,
+      garageId:       firstGarage.id,
       name:           'Suzuki Equator',
       year:           2012,
       make:           'Suzuki',

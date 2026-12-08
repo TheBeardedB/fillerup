@@ -1,4 +1,4 @@
-import { type AnyPgColumn, pgTable, serial, date, numeric, timestamp, varchar, integer, boolean, text, pgEnum, char, uniqueIndex } from 'drizzle-orm/pg-core'
+import { type AnyPgColumn, primaryKey, pgTable, serial, date, numeric, timestamp, varchar, integer, boolean, text, pgEnum, char, uniqueIndex } from 'drizzle-orm/pg-core'
 
 export const maintenanceTypeEnum = pgEnum('maintenance_type', ['oil_change', 'tire_rotation', 'tire_change'])
 
@@ -45,22 +45,29 @@ export const invites = pgTable('invites', {
   revokedAt: timestamp('revoked_at'),
 })
 
+// Each user owns exactly one garage; the unique owner_id enforces it. Others reach it through garage_access.
 export const garages = pgTable('garages', {
   id:        serial('id').primaryKey(),
-  createdBy: integer('created_by').references(() => users.id).notNull(),
+  ownerId:   integer('owner_id').references(() => users.id).notNull().unique(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
-// The primary key on userId limits each user to one garage.
-export const garageMembers = pgTable('garage_members', {
-  userId:   integer('user_id').primaryKey().references(() => users.id),
-  garageId: integer('garage_id').references(() => garages.id, { onDelete: 'cascade' }).notNull(),
-  joinedAt: timestamp('joined_at').defaultNow().notNull(),
-})
+export const garageAccessLevelEnum = pgEnum('garage_access_level', ['view', 'log', 'manage'])
+
+// One row per user a garage is shared with. The owner never has a row.
+export const garageAccess = pgTable('garage_access', {
+  garageId:  integer('garage_id').references(() => garages.id, { onDelete: 'cascade' }).notNull(),
+  userId:    integer('user_id').references(() => users.id).notNull(),
+  level:     garageAccessLevelEnum('level').notNull(),
+  grantedBy: integer('granted_by').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.garageId, t.userId] }),
+}))
 
 export const vehicles = pgTable('vehicles', {
   id:        serial('id').primaryKey(),
-  // The car's owner. Access comes from garageId; the owner can assign the car, takes it on leave, and may delete it.
+  // Who added the car. The garage's owner owns it; access comes from garageId.
   userId:    integer('user_id').references(() => users.id).notNull(),
   garageId:  integer('garage_id').references(() => garages.id).notNull(),
   name:      varchar('name', { length: 100 }).notNull(),
@@ -91,6 +98,8 @@ export const fillups = pgTable('fillups', {
   dolPerGallon:   numeric('dol_per_gallon',  { precision: 8, scale: 4 }),
   milesPerGallon: numeric('miles_per_gallon',{ precision: 8, scale: 4 }),
   milesTravelled: numeric('miles_travelled', { precision: 10, scale: 1 }),
+  // Who added the fill-up; null for rows from before sharing existed.
+  createdBy:      integer('created_by').references(() => users.id),
   createdAt:      timestamp('created_at').defaultNow().notNull(),
 })
 
@@ -103,6 +112,8 @@ export const maintenance = pgTable('maintenance', {
   cost:      numeric('cost',     { precision: 8,  scale: 2 }),
   notes:     text('notes'),
   details:   text('details'),  // JSON for type-specific fields
+  // Who added the record; null for rows from before sharing existed.
+  createdBy: integer('created_by').references(() => users.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
@@ -115,4 +126,5 @@ export type User         = typeof users.$inferSelect
 export type Account      = typeof accounts.$inferSelect
 export type Invite       = typeof invites.$inferSelect
 export type Garage       = typeof garages.$inferSelect
-export type GarageMember = typeof garageMembers.$inferSelect
+export type GarageAccess = typeof garageAccess.$inferSelect
+export type GarageAccessLevel = (typeof garageAccessLevelEnum.enumValues)[number]
