@@ -4,7 +4,12 @@ import { vehicles } from '@/db/schema'
 import { eq } from 'drizzle-orm'
 import { encryptPlate } from '@/lib/crypto'
 import { getCurrentUser } from '@/lib/current-user'
-import { canDeleteVehicle, findAccessibleVehicle, getActiveVehicleId, setActiveVehicle } from '@/lib/garage/access'
+import { canDeleteVehicle, findAccessibleVehicle, getActiveVehicleId, setActiveVehicle, type DeleteVerdict } from '@/lib/garage/access'
+
+const DELETE_REFUSALS: Record<Exclude<DeleteVerdict, 'ok'>, { error: string; status: number }> = {
+  not_allowed:  { error: 'Only the owner or the garage creator can delete this car', status: 403 },
+  last_vehicle: { error: 'Cannot delete the only vehicle', status: 400 },
+}
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await getCurrentUser()
@@ -64,10 +69,10 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
   if (!vehicle) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const verdict = await canDeleteVehicle(db, user.id, vehicle)
-  if (verdict === 'not_allowed') {
-    return NextResponse.json({ error: 'Only the owner or the garage creator can delete this car' }, { status: 403 })
+  if (verdict !== 'ok') {
+    const { error, status } = DELETE_REFUSALS[verdict]
+    return NextResponse.json({ error }, { status })
   }
-  if (verdict === 'last_vehicle') return NextResponse.json({ error: 'Cannot delete the only vehicle' }, { status: 400 })
 
   await db.delete(vehicles).where(eq(vehicles.id, vehicle.id))
   return NextResponse.json({ ok: true })

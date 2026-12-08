@@ -4,7 +4,7 @@ import { vehicles, fillups } from '@/db/schema'
 import { inArray } from 'drizzle-orm'
 import { encryptPlate } from '@/lib/crypto'
 import { getCurrentUser } from '@/lib/current-user'
-import { getActiveVehicleId, getGarageId, listGarageVehicles } from '@/lib/garage/access'
+import { getActiveVehicleId, getGarageId, listGarageVehicles, setActiveVehicle } from '@/lib/garage/access'
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -42,6 +42,8 @@ export async function POST(req: NextRequest) {
   if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 })
   const normalizedPlate = typeof licensePlate === 'string' ? licensePlate.trim() : ''
 
+  const hadActiveVehicle = await getActiveVehicleId(db, user.id) !== null
+
   let encryptedPlate: string | null = null
   if (normalizedPlate) {
     try {
@@ -70,6 +72,7 @@ export async function POST(req: NextRequest) {
     oilFilters:     oilFilters     || null,
   }).returning()
 
-  // With no stored choice, the active car falls back to the garage's first car, so a first car needs no flag.
-  return NextResponse.json({ ...row, isActive: row.id === await getActiveVehicleId(db, user.id) }, { status: 201 })
+  if (!hadActiveVehicle) await setActiveVehicle(db, user.id, row.id)
+
+  return NextResponse.json({ ...row, isActive: !hadActiveVehicle }, { status: 201 })
 }

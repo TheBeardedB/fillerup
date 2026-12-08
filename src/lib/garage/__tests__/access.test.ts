@@ -85,6 +85,14 @@ describe.skipIf(!url)('garage access', () => {
     expect(await canDeleteVehicle(db, ann.userId, van)).toBe('last_vehicle')
   })
 
+  it('canDeleteVehicle counts every car in the garage, whoever owns it', async () => {
+    const ann = await addUser('Ann')
+    const bob = await addUser('Bob', ann.garageId)
+    const van = await addCar(ann, 'Van')
+    await addCar(bob, 'Bike')
+    expect(await canDeleteVehicle(db, ann.userId, van)).toBe('ok')
+  })
+
   it('getActiveVehicleId ignores a car outside the garage', async () => {
     const ann = await addUser('Ann')
     const eve = await addUser('Eve')

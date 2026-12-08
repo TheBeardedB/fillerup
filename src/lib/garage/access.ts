@@ -5,6 +5,7 @@ import { garageMembers, garages, users, vehicles, type Vehicle } from '@/db/sche
 type Db = typeof appDb
 
 export type VehicleWithActive = Vehicle & { isActive: boolean }
+export type DeleteVerdict = 'ok' | 'not_allowed' | 'last_vehicle'
 
 /** The only rule for which cars a user can reach: cars in the garage they belong to. Join `vehicles` to use it. */
 export function inUserGarage(db: Db, userId: number) {
@@ -30,7 +31,7 @@ export async function findAccessibleVehicle(db: Db, userId: number, vehicleId: n
 }
 
 /** The car's owner or the garage creator may delete it, but never the garage's last car. */
-export async function canDeleteVehicle(db: Db, userId: number, vehicle: Vehicle): Promise<'ok' | 'not_allowed' | 'last_vehicle'> {
+export async function canDeleteVehicle(db: Db, userId: number, vehicle: Vehicle): Promise<DeleteVerdict> {
   const [garage] = await db.select({ createdBy: garages.createdBy }).from(garages).where(eq(garages.id, vehicle.garageId))
   if (vehicle.userId !== userId && garage?.createdBy !== userId) return 'not_allowed'
   const [{ n }] = await db.select({ n: count() }).from(vehicles).where(eq(vehicles.garageId, vehicle.garageId))

@@ -28,6 +28,8 @@ describe.skipIf(!url)('garages migration', () => {
   let oldMigrations: string
 
   beforeAll(() => {
+    // This suite drops the whole schema, so refuse any database not named as a test database.
+    if (!/test/i.test(new URL(url!).pathname)) throw new Error('TEST_DATABASE_URL must name a test database')
     pool = new Pool({ connectionString: url })
     db = drizzle(pool)
     oldMigrations = migrationsUpTo(LAST_MIGRATION_BEFORE_GARAGES)
@@ -72,6 +74,10 @@ describe.skipIf(!url)('garages migration', () => {
     const isActive = await db.execute(sql`
       SELECT 1 FROM information_schema.columns WHERE table_name = 'vehicles' AND column_name = 'is_active'`)
     expect(isActive.rows).toHaveLength(0)
+    const required = await db.execute(sql`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_name = 'vehicles' AND column_name IN ('user_id', 'garage_id') AND is_nullable = 'NO' ORDER BY column_name`)
+    expect(required.rows.map((r: any) => r.column_name)).toEqual(['garage_id', 'user_id'])
   })
 
   it('stops when a car has no owner', async () => {

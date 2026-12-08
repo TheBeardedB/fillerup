@@ -14,6 +14,11 @@ import * as vehiclesRoute from '../vehicles/route'
 import * as vehicleRoute from '../vehicles/[id]/route'
 import * as fillupsRoute from '../fillups/route'
 import * as maintenanceIdRoute from '../maintenance/[id]/route'
+import * as maintenanceRoute from '../maintenance/route'
+import * as fillupIdRoute from '../fillups/[id]/route'
+import * as importRoute from '../fillups/import/route'
+import * as exportRoute from '../vehicles/[id]/export/route'
+import * as plateRoute from '../vehicles/[id]/license-plate/route'
 
 const url = process.env.TEST_DATABASE_URL
 const req = (body: unknown, method = 'POST') =>
@@ -77,6 +82,47 @@ describe.skipIf(!url)('routes scope cars to the garage', () => {
     expect(res.status).toBe(404)
   })
 
+  it('an outsider cannot edit a car, and a member can', async () => {
+    signIn(eve)
+    expect((await vehicleRoute.PATCH(req({ name: 'Mine' }, 'PATCH'), { params: { id: String(van) } })).status).toBe(404)
+    signIn(bob)
+    const res = await vehicleRoute.PATCH(req({ name: 'Family van' }, 'PATCH'), { params: { id: String(van) } })
+    expect((await res.json()).name).toBe('Family van')
+  })
+
+  it('only a member reads the license plate', async () => {
+    process.env.LICENSE_PLATE_KEY ??= 'a'.repeat(64)
+    signIn(ann)
+    await vehicleRoute.PATCH(req({ licensePlate: 'ABC123' }, 'PATCH'), { params: { id: String(van) } })
+    signIn(eve)
+    expect(await (await plateRoute.GET(new NextRequest('http://localhost/x'), { params: { id: String(van) } })).json()).toEqual({ plate: null })
+    signIn(bob)
+    expect(await (await plateRoute.GET(new NextRequest('http://localhost/x'), { params: { id: String(van) } })).json()).toEqual({ plate: 'ABC123' })
+  })
+
+  it('an outsider cannot change or delete a fill-up, and a member can', async () => {
+    signIn(ann)
+    const created = await (await fillupsRoute.POST(req({ vehicleId: van, date: '2026-11-01', odometer: 100, cost: 40, gallons: 10 }))).json()
+    const params = { params: { id: String(created.id) } }
+    signIn(eve)
+    expect((await fillupIdRoute.PATCH(req({ cost: 1 }, 'PATCH'), params)).status).toBe(404)
+    expect((await fillupIdRoute.DELETE(req(null, 'DELETE'), params)).status).toBe(404)
+    signIn(bob)
+    expect((await fillupIdRoute.PATCH(req({ cost: 50 }, 'PATCH'), params)).status).toBe(200)
+    expect((await fillupIdRoute.DELETE(req(null, 'DELETE'), params)).status).toBe(200)
+  })
+
+  it('an outsider cannot export, import or read service records for a car', async () => {
+    signIn(eve)
+    const exportReq = new NextRequest(`http://localhost/x?format=json&dataset=all`)
+    expect((await exportRoute.GET(exportReq, { params: { id: String(van) } })).status).toBe(404)
+    expect((await importRoute.POST(req({ vehicleId: van, csv: 'date,odometer,cost,gallons\n2026-11-01,100,40,10' }))).status).toBe(404)
+    expect((await maintenanceRoute.GET(new NextRequest(`http://localhost/x?vehicleId=${van}`))).status).toBe(404)
+    expect((await maintenanceRoute.POST(req({ vehicleId: van, type: 'oil_change', date: '2026-11-01' }))).status).toBe(404)
+    signIn(bob)
+    expect((await exportRoute.GET(exportReq, { params: { id: String(van) } })).status).toBe(200)
+  })
+
   it('delete is for the owner or the creator, and never the last car', async () => {
     signIn(bob)
     expect((await vehicleRoute.DELETE(req(null, 'DELETE'), { params: { id: String(van) } })).status).toBe(403)
@@ -85,6 +131,17 @@ describe.skipIf(!url)('routes scope cars to the garage', () => {
     signIn(ann)
     expect((await vehicleRoute.DELETE(req(null, 'DELETE'), { params: { id: String(bike) } })).status).toBe(200)
     expect((await vehicleRoute.DELETE(req(null, 'DELETE'), { params: { id: String(van) } })).status).toBe(400)
+  })
+
+  it('a first car stays active when a car that sorts earlier is added', async () => {
+    const [{ id: zed }] = await holder.db.insert(schema.users).values({ name: 'Zed' }).returning()
+    const [g] = await holder.db.insert(schema.garages).values({ createdBy: zed }).returning()
+    await holder.db.insert(schema.garageMembers).values({ userId: zed, garageId: g.id })
+    signIn(zed)
+    await vehiclesRoute.POST(req({ name: 'Truck' }))
+    await vehiclesRoute.POST(req({ name: 'Audi' }))
+    const list = await (await vehiclesRoute.GET()).json()
+    expect(list.map((v: any) => [v.name, v.isActive])).toEqual([['Audi', false], ['Truck', true]])
   })
 
   it('a new car goes into the caller garage with the caller as owner', async () => {

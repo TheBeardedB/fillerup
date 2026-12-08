@@ -1,5 +1,5 @@
 {
-  "id": "6d12a723-46bd-4df3-8adc-b1060b4004fd",
+  "id": "d9cb06ab-0b69-4d69-a44c-7a73bcb63419",
   "prevId": "fb90c6d5-df12-4ec2-ba30-53e16bf98aea",
   "version": "7",
   "dialect": "postgresql",
@@ -583,7 +583,7 @@
           "name": "user_id",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "garage_id": {
           "name": "garage_id",
@@ -689,7 +689,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "vehicles_garage_id_garages_id_fk": {

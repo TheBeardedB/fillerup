@@ -60,8 +60,8 @@ export const garageMembers = pgTable('garage_members', {
 
 export const vehicles = pgTable('vehicles', {
   id:        serial('id').primaryKey(),
-  // The car's owner. Access comes from garageId; ownership decides delete, assign and leave.
-  userId:    integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  // The car's owner. Access comes from garageId; the owner can assign the car, takes it on leave, and may delete it.
+  userId:    integer('user_id').references(() => users.id).notNull(),
   garageId:  integer('garage_id').references(() => garages.id).notNull(),
   name:      varchar('name', { length: 100 }).notNull(),
   year:      integer('year'),

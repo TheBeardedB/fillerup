@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS "garages" (
 	"created_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "vehicles" DROP CONSTRAINT "vehicles_user_id_users_id_fk";
+--> statement-breakpoint
+ALTER TABLE "vehicles" ALTER COLUMN "user_id" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "active_vehicle_id" integer;--> statement-breakpoint
 ALTER TABLE "vehicles" ADD COLUMN "garage_id" integer;--> statement-breakpoint
 DO $$ BEGIN
@@ -44,6 +47,12 @@ END $$;
 --> statement-breakpoint
 DO $$ BEGIN
  ALTER TABLE "vehicles" ADD CONSTRAINT "vehicles_garage_id_garages_id_fk" FOREIGN KEY ("garage_id") REFERENCES "public"."garages"("id") ON DELETE no action ON UPDATE no action;
+EXCEPTION
+ WHEN duplicate_object THEN null;
+END $$;
+--> statement-breakpoint
+DO $$ BEGIN
+ ALTER TABLE "vehicles" ADD CONSTRAINT "vehicles_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
 EXCEPTION
  WHEN duplicate_object THEN null;
 END $$;
