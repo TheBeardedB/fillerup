@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/db'
-import { maintenance, vehicles } from '@/db/schema'
-import { and, asc, eq } from 'drizzle-orm'
+import { maintenance } from '@/db/schema'
+import { asc, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
+import { findAccessibleVehicle } from '@/lib/garage/access'
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser()
@@ -11,12 +12,7 @@ export async function GET(req: NextRequest) {
   const vehicleId = req.nextUrl.searchParams.get('vehicleId')
   if (!vehicleId) return NextResponse.json({ error: 'vehicleId required' }, { status: 400 })
 
-  const [ownedVehicle] = await db
-    .select({ id: vehicles.id })
-    .from(vehicles)
-    .where(and(eq(vehicles.id, Number(vehicleId)), eq(vehicles.userId, user.id)))
-    .limit(1)
-  if (!ownedVehicle) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  if (!await findAccessibleVehicle(db, user.id, Number(vehicleId))) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
 
   const rows = await db
     .select()
@@ -38,12 +34,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'vehicleId, type, and date are required' }, { status: 400 })
   }
 
-  const [ownedVehicle] = await db
-    .select({ id: vehicles.id })
-    .from(vehicles)
-    .where(and(eq(vehicles.id, Number(vehicleId)), eq(vehicles.userId, user.id)))
-    .limit(1)
-  if (!ownedVehicle) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  if (!await findAccessibleVehicle(db, user.id, Number(vehicleId))) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
 
   const [row] = await db.insert(maintenance).values({
     vehicleId: Number(vehicleId),

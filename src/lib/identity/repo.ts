@@ -1,6 +1,7 @@
 import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import { db as defaultDb } from '@/db'
 import { accounts, invites, users } from '@/db/schema'
+import { createUserWithGarage } from '@/lib/garage/users'
 import type { IdentityRepo } from './types'
 
 type Db = typeof defaultDb
@@ -59,10 +60,7 @@ export function createIdentityRepo(db: Db): IdentityRepo {
 
         let userId = claimed.userId
         if (userId == null) {
-          const [created] = await tx.insert(users)
-            .values({ email: account.email, name: account.name })
-            .returning({ id: users.id })
-          userId = created.id
+          userId = await createUserWithGarage(tx, { email: account.email, name: account.name })
         }
         await tx.update(invites).set({ usedBy: userId }).where(eq(invites.id, claimed.id))
         await tx.insert(accounts).values({

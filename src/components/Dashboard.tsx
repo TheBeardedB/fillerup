@@ -2,7 +2,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useSession } from 'next-auth/react'
-import type { Fillup, Vehicle } from '@/db/schema'
+import type { Fillup } from '@/db/schema'
+import type { VehicleWithActive } from '@/lib/garage/access'
 import { FuelChartSwitcher } from './FuelCharts'
 import { StatCards } from './StatCards'
 import { Chip, MpgMeter, buttonCls, labelCls } from './ui'
@@ -11,7 +12,7 @@ import { format, parseISO, subYears } from 'date-fns'
 
 interface Props {
   data: Fillup[]
-  vehicles: Vehicle[]
+  vehicles: VehicleWithActive[]
 }
 
 export function Dashboard({ data, vehicles }: Props) {

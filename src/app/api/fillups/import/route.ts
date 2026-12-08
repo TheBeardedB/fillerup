@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/db'
-import { fillups, vehicles } from '@/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { fillups } from '@/db/schema'
+import { eq } from 'drizzle-orm'
 import { calcDerived } from '@/lib/utils'
 import { parseFillupCsv } from '@/lib/csv'
 import { getCurrentUser } from '@/lib/current-user'
+import { findAccessibleVehicle, getActiveVehicleId } from '@/lib/garage/access'
 import { recalcVehicleFillups } from '@/lib/recalc'
 
 export async function POST(req: NextRequest) {
@@ -16,22 +17,9 @@ export async function POST(req: NextRequest) {
 
   // Resolve vehicleId
   let vehicleId: number | null = bodyVehicleId != null ? Number(bodyVehicleId) : null
-  if (vehicleId == null) {
-    const active = await db
-      .select({ id: vehicles.id })
-      .from(vehicles)
-      .where(and(eq(vehicles.userId, user.id), eq(vehicles.isActive, true)))
-      .limit(1)
-    vehicleId = active[0]?.id ?? null
-  }
+  vehicleId ??= await getActiveVehicleId(db, user.id)
   if (vehicleId == null) return NextResponse.json({ error: 'No vehicle selected' }, { status: 400 })
-
-  const [ownedVehicle] = await db
-    .select({ id: vehicles.id })
-    .from(vehicles)
-    .where(and(eq(vehicles.id, vehicleId), eq(vehicles.userId, user.id)))
-    .limit(1)
-  if (!ownedVehicle) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  if (!await findAccessibleVehicle(db, user.id, vehicleId)) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
 
   // parseFillupCsv returns date order; re-sort by odometer so the baseline (odometer-only)
   // row seeds the right fill-up even when dates are out of order

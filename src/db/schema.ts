@@ -10,6 +10,8 @@ export const users = pgTable('users', {
   disabledAt: timestamp('disabled_at'),
   // Which linked account's profile photo to show. Null = most recently used account with a photo.
   avatarAccountId: integer('avatar_account_id').references((): AnyPgColumn => accounts.id, { onDelete: 'set null' }),
+  // Read it through the garage access helper, which ignores a car outside the user's garage.
+  activeVehicleId: integer('active_vehicle_id').references((): AnyPgColumn => vehicles.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
@@ -43,9 +45,24 @@ export const invites = pgTable('invites', {
   revokedAt: timestamp('revoked_at'),
 })
 
+export const garages = pgTable('garages', {
+  id:        serial('id').primaryKey(),
+  createdBy: integer('created_by').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// The primary key on userId limits each user to one garage.
+export const garageMembers = pgTable('garage_members', {
+  userId:   integer('user_id').primaryKey().references(() => users.id),
+  garageId: integer('garage_id').references(() => garages.id, { onDelete: 'cascade' }).notNull(),
+  joinedAt: timestamp('joined_at').defaultNow().notNull(),
+})
+
 export const vehicles = pgTable('vehicles', {
   id:        serial('id').primaryKey(),
-  userId:    integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  // The car's owner. Access comes from garageId; the owner can assign the car, takes it on leave, and may delete it.
+  userId:    integer('user_id').references(() => users.id).notNull(),
+  garageId:  integer('garage_id').references(() => garages.id).notNull(),
   name:      varchar('name', { length: 100 }).notNull(),
   year:      integer('year'),
   make:      varchar('make', { length: 50 }),
@@ -54,7 +71,6 @@ export const vehicles = pgTable('vehicles', {
   color:          varchar('color', { length: 50 }),
   licensePlate:   varchar('license_plate', { length: 200 }),
   initialMileage: integer('initial_mileage'),
-  isActive:       boolean('is_active').default(false).notNull(),
   // Spec fields
   vehicleType: varchar('vehicle_type', { length: 50 }),   // e.g. "Truck", "SUV"
   engineType:  varchar('engine_type',  { length: 100 }),  // e.g. "4.0L V6"
@@ -98,3 +114,5 @@ export type Maintenance  = typeof maintenance.$inferSelect
 export type User         = typeof users.$inferSelect
 export type Account      = typeof accounts.$inferSelect
 export type Invite       = typeof invites.$inferSelect
+export type Garage       = typeof garages.$inferSelect
+export type GarageMember = typeof garageMembers.$inferSelect
