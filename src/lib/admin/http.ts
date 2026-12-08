@@ -13,6 +13,7 @@ export async function getAdmin(): Promise<User | null> {
 
 export const notFound = () => NextResponse.json({ error: 'Not found' }, { status: 404 })
 export const badRequest = (error: string) => NextResponse.json({ error }, { status: 400 })
+export const forbidden = (error = 'Your access to this garage does not allow that') => NextResponse.json({ error }, { status: 403 })
 
 export function parseId(raw: string): number | null {
   // Ids are Postgres int4 serials; anything else can't name a row.

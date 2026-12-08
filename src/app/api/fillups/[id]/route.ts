@@ -1,20 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/db'
-import { fillups, vehicles } from '@/db/schema'
-import { and, asc, eq } from 'drizzle-orm'
+import { fillups } from '@/db/schema'
+import { asc, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
-import { inUserGarage } from '@/lib/garage/access'
+import { forbidden, notFound } from '@/lib/admin/http'
+import { entryEditVerdict } from '@/lib/garage/access'
 import { recalcVehicleFillups, type DbOrTx } from '@/lib/recalc'
 
-async function findAccessibleFillup(id: number, userId: number) {
-  if (!Number.isInteger(id)) return null
+async function findEditableFillup(id: number, userId: number) {
+  if (!Number.isInteger(id)) return { verdict: 'not_found' as const, row: null }
   const [row] = await db
-    .select({ id: fillups.id, vehicleId: fillups.vehicleId })
+    .select({ id: fillups.id, vehicleId: fillups.vehicleId, createdBy: fillups.createdBy })
     .from(fillups)
-    .innerJoin(vehicles, eq(vehicles.id, fillups.vehicleId))
-    .where(and(eq(fillups.id, id), inUserGarage(db, userId)))
-    .limit(1)
-  return row ?? null
+    .where(eq(fillups.id, id))
+  return { verdict: row ? await entryEditVerdict(db, userId, row) : 'not_found' as const, row }
 }
 
 function vehicleFillups(vehicleId: number) {
@@ -49,8 +48,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const row = await findAccessibleFillup(Number(params.id), user.id)
-  if (!row || row.vehicleId == null) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const { verdict, row } = await findEditableFillup(Number(params.id), user.id)
+  if (verdict === 'not_found' || !row?.vehicleId) return notFound()
+  if (verdict === 'forbidden') return forbidden('You can only change fill-ups you added')
 
   const { date, odometer, cost, gallons } = await req.json()
 
@@ -84,8 +84,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const row = await findAccessibleFillup(Number(params.id), user.id)
-  if (!row || row.vehicleId == null) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const { verdict, row } = await findEditableFillup(Number(params.id), user.id)
+  if (verdict === 'not_found' || !row?.vehicleId) return notFound()
+  if (verdict === 'forbidden') return forbidden('You can only change fill-ups you added')
 
   const vehicleId = row.vehicleId
   await db.transaction(async tx => {

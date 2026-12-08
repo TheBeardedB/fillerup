@@ -3,7 +3,8 @@ import { db } from '@/db'
 import { maintenance } from '@/db/schema'
 import { asc, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
-import { findAccessibleVehicle } from '@/lib/garage/access'
+import { forbidden } from '@/lib/admin/http'
+import { can, vehicleAccess } from '@/lib/garage/access'
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser()
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
   const vehicleId = req.nextUrl.searchParams.get('vehicleId')
   if (!vehicleId) return NextResponse.json({ error: 'vehicleId required' }, { status: 400 })
 
-  if (!await findAccessibleVehicle(db, user.id, Number(vehicleId))) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  if (!await vehicleAccess(db, user.id, Number(vehicleId))) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
 
   const rows = await db
     .select()
@@ -34,10 +35,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'vehicleId, type, and date are required' }, { status: 400 })
   }
 
-  if (!await findAccessibleVehicle(db, user.id, Number(vehicleId))) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  const access = await vehicleAccess(db, user.id, Number(vehicleId))
+  if (!access) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  if (!can(access.level, 'log')) return forbidden()
 
   const [row] = await db.insert(maintenance).values({
     vehicleId: Number(vehicleId),
+    createdBy: user.id,
     type,
     date,
     odometer: odometer ? String(odometer) : null,

@@ -3,7 +3,7 @@ import { db } from '@/db'
 import { fillups, maintenance } from '@/db/schema'
 import { asc, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
-import { findAccessibleVehicle } from '@/lib/garage/access'
+import { vehicleAccess } from '@/lib/garage/access'
 
 function csvEscape(value: unknown) {
   if (value == null) return ''
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const vehicleId = Number(params.id)
   if (Number.isNaN(vehicleId)) return NextResponse.json({ error: 'Invalid vehicle id' }, { status: 400 })
 
-  const vehicle = await findAccessibleVehicle(db, user.id, vehicleId)
+  const vehicle = (await vehicleAccess(db, user.id, vehicleId))?.vehicle
 
   if (!vehicle) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
 

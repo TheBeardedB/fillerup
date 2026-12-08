@@ -4,7 +4,8 @@ import { fillups } from '@/db/schema'
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { recalcVehicleFillups } from '@/lib/recalc'
 import { getCurrentUser } from '@/lib/current-user'
-import { findAccessibleVehicle, getActiveVehicleId, listGarageVehicles } from '@/lib/garage/access'
+import { forbidden } from '@/lib/admin/http'
+import { can, getActiveVehicleId, listReachableVehicles, vehicleAccess } from '@/lib/garage/access'
 
 // GET /api/fillups
 // ?latest=1            returns the most recent row (for entry form prev odo)
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
   const vehicleIdParam = req.nextUrl.searchParams.get('vehicleId')
   const vehicleId = vehicleIdParam ? Number(vehicleIdParam) : null
 
-  const userVehicleIds = (await listGarageVehicles(db, user.id)).map(v => v.id)
+  const userVehicleIds = (await listReachableVehicles(db, user.id)).map(v => v.id)
   if (userVehicleIds.length === 0) return NextResponse.json(latest ? {} : [])
 
   if (latest) {
@@ -51,13 +52,16 @@ export async function POST(req: NextRequest) {
   let vehicleId: number | null = bodyVehicleId != null ? Number(bodyVehicleId) : null
   vehicleId ??= await getActiveVehicleId(db, user.id)
   if (vehicleId == null) return NextResponse.json({ error: 'No vehicle selected' }, { status: 400 })
-  if (!await findAccessibleVehicle(db, user.id, vehicleId)) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  const access = await vehicleAccess(db, user.id, vehicleId)
+  if (!access) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  if (!can(access.level, 'log')) return forbidden()
 
   // Derived fields are filled in by the recalculation, which orders by odometer
   // so backdated entries and the rows after them get correct miles/MPG.
   const row = await db.transaction(async tx => {
     const [inserted] = await tx.insert(fillups).values({
       vehicleId: vehicleId!,
+      createdBy: user.id,
       date,
       odometer: String(odometer),
       cost:     String(cost),

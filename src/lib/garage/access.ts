@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, getTableColumns, isNotNull, or, sql } from 'drizzle-orm'
 import type { db as appDb } from '@/db'
 import { garageAccess, garages, users, vehicles, type Vehicle } from '@/db/schema'
 
@@ -34,14 +34,6 @@ export const userLabel = sql<string>`coalesce(
   ''
 )`
 
-/** The only rule for which cars a user can reach: their own garage's, and those of garages shared with them. */
-export function inReachableGarage(db: Db, userId: number) {
-  return or(
-    inArray(vehicles.garageId, db.select({ id: garages.id }).from(garages).where(eq(garages.ownerId, userId))),
-    inArray(vehicles.garageId, db.select({ id: garageAccess.garageId }).from(garageAccess).where(eq(garageAccess.userId, userId))),
-  )
-}
-
 export async function getOwnGarageId(db: Db, userId: number): Promise<number> {
   const [garage] = await db.select({ id: garages.id }).from(garages).where(eq(garages.ownerId, userId))
   if (!garage) throw new Error(`User ${userId} has no garage`)
@@ -76,6 +68,15 @@ export async function vehicleAccess(db: Db, userId: number, vehicleId: number): 
   return level ? { vehicle, level } : null
 }
 
+/** Whether the user may change or delete a fill-up or service record: 404 when unreachable, 403 when not theirs to edit. */
+export async function entryEditVerdict(
+  db: Db, userId: number, entry: { vehicleId: number | null; createdBy: number | null },
+): Promise<'ok' | 'not_found' | 'forbidden'> {
+  const access = entry.vehicleId == null ? null : await vehicleAccess(db, userId, entry.vehicleId)
+  if (!access) return 'not_found'
+  return canEditEntry(access.level, userId, entry.createdBy) ? 'ok' : 'forbidden'
+}
+
 /** Manage and Own may delete a car, but never the last one in its garage. */
 export async function canDeleteVehicle(db: Db, userId: number, vehicle: Vehicle): Promise<DeleteVerdict> {
   const level = await garageLevel(db, userId, vehicle.garageId)
@@ -96,6 +97,14 @@ export async function getActiveVehicleId(db: Db, userId: number): Promise<number
     .where(eq(garages.ownerId, userId))
     .orderBy(asc(vehicles.name), asc(vehicles.id)).limit(1)
   return first?.id ?? null
+}
+
+/** The home dashboard's cars: the user's own garage, plus their active car when it lives in a shared garage. */
+export async function listDashboardVehicles(db: Db, userId: number): Promise<VehicleWithActive[]> {
+  const activeId = await getActiveVehicleId(db, userId)
+  return (await listReachableVehicles(db, userId))
+    .filter(v => v.level === 'own' || v.id === activeId)
+    .map(({ level: _level, ownerLabel: _owner, ...v }) => ({ ...v, isActive: v.id === activeId }))
 }
 
 export async function setActiveVehicle(db: Db, userId: number, vehicleId: number): Promise<boolean> {

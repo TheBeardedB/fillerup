@@ -1,22 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/db'
-import { maintenance, vehicles } from '@/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { maintenance } from '@/db/schema'
+import { eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
-import { inUserGarage } from '@/lib/garage/access'
+import { forbidden, notFound } from '@/lib/admin/http'
+import { entryEditVerdict } from '@/lib/garage/access'
+
+async function editVerdict(id: number, userId: number) {
+  const [row] = await db.select({ vehicleId: maintenance.vehicleId, createdBy: maintenance.createdBy })
+    .from(maintenance).where(eq(maintenance.id, id))
+  return row ? entryEditVerdict(db, userId, row) : 'not_found'
+}
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const id   = Number(params.id)
-  const [row] = await db
-    .select({ id: maintenance.id })
-    .from(maintenance)
-    .innerJoin(vehicles, eq(vehicles.id, maintenance.vehicleId))
-    .where(and(eq(maintenance.id, id), inUserGarage(db, user.id)))
-    .limit(1)
-  if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const verdict = Number.isInteger(id) ? await editVerdict(id, user.id) : 'not_found'
+  if (verdict === 'not_found') return notFound()
+  if (verdict === 'forbidden') return forbidden('You can only change service records you added')
 
   const body = await req.json()
   const { type, date, odometer, cost, notes, details } = body
@@ -39,13 +42,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const id = Number(params.id)
-  const [row] = await db
-    .select({ id: maintenance.id })
-    .from(maintenance)
-    .innerJoin(vehicles, eq(vehicles.id, maintenance.vehicleId))
-    .where(and(eq(maintenance.id, id), inUserGarage(db, user.id)))
-    .limit(1)
-  if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const verdict = Number.isInteger(id) ? await editVerdict(id, user.id) : 'not_found'
+  if (verdict === 'not_found') return notFound()
+  if (verdict === 'forbidden') return forbidden('You can only change service records you added')
 
   await db.delete(maintenance).where(eq(maintenance.id, id))
   return NextResponse.json({ ok: true })

@@ -4,13 +4,14 @@ import { vehicles, fillups } from '@/db/schema'
 import { inArray } from 'drizzle-orm'
 import { encryptPlate } from '@/lib/crypto'
 import { getCurrentUser } from '@/lib/current-user'
-import { getActiveVehicleId, getGarageId, listGarageVehicles, setActiveVehicle } from '@/lib/garage/access'
+import { forbidden, notFound } from '@/lib/admin/http'
+import { can, garageLevel, getActiveVehicleId, getOwnGarageId, listReachableVehicles, setActiveVehicle } from '@/lib/garage/access'
 
 export async function GET() {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json([])
 
-  const allVehicles = await listGarageVehicles(db, user.id)
+  const allVehicles = await listReachableVehicles(db, user.id)
   const activeId = await getActiveVehicleId(db, user.id)
 
   const vehicleIds = allVehicles.map(v => v.id)
@@ -42,6 +43,11 @@ export async function POST(req: NextRequest) {
   if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 })
   const normalizedPlate = typeof licensePlate === 'string' ? licensePlate.trim() : ''
 
+  // A manager may add a car to a garage they manage; by default it goes into the caller's own garage.
+  const garageId = body.garageId == null ? await getOwnGarageId(db, user.id) : Number(body.garageId)
+  const level = await garageLevel(db, user.id, garageId)
+  if (!level) return notFound()
+  if (!can(level, 'manageCars')) return forbidden()
   const hadActiveVehicle = await getActiveVehicleId(db, user.id) !== null
 
   let encryptedPlate: string | null = null
@@ -56,7 +62,7 @@ export async function POST(req: NextRequest) {
 
   const [row] = await db.insert(vehicles).values({
     userId: user.id,
-    garageId: await getGarageId(db, user.id),
+    garageId,
     name,
     year:           year           ? Number(year)           : null,
     make:           make           || null,

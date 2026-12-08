@@ -4,10 +4,11 @@ import { vehicles } from '@/db/schema'
 import { eq } from 'drizzle-orm'
 import { encryptPlate } from '@/lib/crypto'
 import { getCurrentUser } from '@/lib/current-user'
-import { canDeleteVehicle, findAccessibleVehicle, getActiveVehicleId, setActiveVehicle, type DeleteVerdict } from '@/lib/garage/access'
+import { forbidden, notFound } from '@/lib/admin/http'
+import { can, canDeleteVehicle, getActiveVehicleId, setActiveVehicle, vehicleAccess, type DeleteVerdict } from '@/lib/garage/access'
 
 const DELETE_REFUSALS: Record<Exclude<DeleteVerdict, 'ok'>, { error: string; status: number }> = {
-  not_allowed:  { error: 'Only the owner or the garage creator can delete this car', status: 403 },
+  not_allowed:  { error: 'Only the garage owner or a manager can delete this car', status: 403 },
   last_vehicle: { error: 'Cannot delete the only vehicle', status: 400 },
 }
 
@@ -16,12 +17,14 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const id   = Number(params.id)
-  if (!await findAccessibleVehicle(db, user.id, id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const access = await vehicleAccess(db, user.id, id)
+  if (!access) return notFound()
   const body = await req.json()
 
   if (body.isActive) {
-    await setActiveVehicle(db, user.id, id)
+    if (!await setActiveVehicle(db, user.id, id)) return forbidden()
   } else {
+    if (!can(access.level, 'manageCars')) return forbidden()
     const { name, year, make, model, color, licensePlate, initialMileage,
             vehicleType, engineType, oilType, tireSize, oilFilters, trimLevel } = body
     const normalizedPlate = typeof licensePlate === 'string' ? licensePlate.trim() : undefined
@@ -52,8 +55,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }).where(eq(vehicles.id, id))
   }
 
-  const updated = await findAccessibleVehicle(db, user.id, id)
-  if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const updated = (await vehicleAccess(db, user.id, id))?.vehicle
+  if (!updated) return notFound()
   return NextResponse.json({
     ...updated,
     licensePlate: updated.licensePlate ? true : null,
@@ -65,8 +68,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const vehicle = await findAccessibleVehicle(db, user.id, Number(params.id))
-  if (!vehicle) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const vehicle = (await vehicleAccess(db, user.id, Number(params.id)))?.vehicle
+  if (!vehicle) return notFound()
 
   const verdict = await canDeleteVehicle(db, user.id, vehicle)
   if (verdict !== 'ok') {

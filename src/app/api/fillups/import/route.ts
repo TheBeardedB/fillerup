@@ -5,7 +5,8 @@ import { eq } from 'drizzle-orm'
 import { calcDerived } from '@/lib/utils'
 import { parseFillupCsv } from '@/lib/csv'
 import { getCurrentUser } from '@/lib/current-user'
-import { findAccessibleVehicle, getActiveVehicleId } from '@/lib/garage/access'
+import { forbidden } from '@/lib/admin/http'
+import { can, getActiveVehicleId, vehicleAccess } from '@/lib/garage/access'
 import { recalcVehicleFillups } from '@/lib/recalc'
 
 export async function POST(req: NextRequest) {
@@ -19,7 +20,9 @@ export async function POST(req: NextRequest) {
   let vehicleId: number | null = bodyVehicleId != null ? Number(bodyVehicleId) : null
   vehicleId ??= await getActiveVehicleId(db, user.id)
   if (vehicleId == null) return NextResponse.json({ error: 'No vehicle selected' }, { status: 400 })
-  if (!await findAccessibleVehicle(db, user.id, vehicleId)) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  const access = await vehicleAccess(db, user.id, vehicleId)
+  if (!access) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+  if (!can(access.level, 'log')) return forbidden()
 
   // parseFillupCsv returns date order; re-sort by odometer so the baseline (odometer-only)
   // row seeds the right fill-up even when dates are out of order
@@ -56,6 +59,7 @@ export async function POST(req: NextRequest) {
 
     await db.insert(fillups).values({
       vehicleId,
+      createdBy: user.id,
       date:           row.date,
       odometer:       String(odo),
       cost:           String(cost),
