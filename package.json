@@ -12,7 +12,8 @@
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "admin:claim": "node scripts/admin-claim.mjs"
+    "admin:claim": "node scripts/admin-claim.mjs",
+    "dev:session": "node --env-file=.env.local scripts/dev-session.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
