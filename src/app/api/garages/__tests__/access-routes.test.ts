@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { eq } from 'drizzle-orm'
 import type { Pool } from 'pg'
 import * as schema from '@/db/schema'
-import { addUser, openTestDb, resetDb, share, type Owner, type TestDb } from '@/lib/garage/__tests__/fixtures'
+import { addCar, addUser, openTestDb, resetDb, share, type Owner, type TestDb } from '@/lib/garage/__tests__/fixtures'
 
 const { getCurrentUser, holder } = vi.hoisted(() => ({ getCurrentUser: vi.fn(), holder: { db: null as any } }))
 vi.mock('@/lib/current-user', () => ({ getCurrentUser: () => getCurrentUser() }))
@@ -11,6 +12,7 @@ vi.mock('@/db', () => ({ get db() { return holder.db } }))
 import * as accessRoute from '../[id]/access/route'
 import * as accessUserRoute from '../[id]/access/[userId]/route'
 import * as leaveRoute from '../[id]/leave/route'
+import * as garagesRoute from '../route'
 
 const url = process.env.TEST_DATABASE_URL
 const body = (data: unknown, method = 'POST') =>
@@ -82,5 +84,14 @@ describe.skipIf(!url)('garage access routes', () => {
     expect(await db.select().from(schema.garageAccess)).toEqual([])
     signIn(ann)
     expect((await leaveRoute.POST(bare('POST'), g(ann.garageId))).status).toBe(404)
+  })
+
+  it('GET /api/garages never returns the encrypted plate', async () => {
+    const van = await addCar(db, ann.garageId, ann.userId, 'Van')
+    await db.update(schema.vehicles).set({ licensePlate: 'iv:tag:secret' }).where(eq(schema.vehicles.id, van.id))
+    signIn(dan)
+    const body = await (await garagesRoute.GET()).json()
+    expect(body.shared[0].cars[0].licensePlate).toBe(true)
+    expect(JSON.stringify(body)).not.toContain('secret')
   })
 })
