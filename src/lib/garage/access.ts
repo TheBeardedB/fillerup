@@ -1,28 +1,15 @@
 import { and, asc, count, desc, eq, getTableColumns, isNotNull, or, sql } from 'drizzle-orm'
 import type { db as appDb } from '@/db'
 import { garageAccess, garages, users, vehicles, type Vehicle } from '@/db/schema'
+import { can, canEditEntry, type AccessLevel } from './levels'
+
+export { can, canEditEntry, type AccessLevel, type Action } from './levels'
 
 type Db = typeof appDb
 
-export type AccessLevel = 'own' | 'manage' | 'log' | 'view'
-export type Action = 'view' | 'revealPlate' | 'log' | 'editAnyEntry' | 'manageCars' | 'manageAccess'
 export type VehicleWithLevel = Vehicle & { level: AccessLevel; ownerLabel: string }
 export type VehicleWithActive = Vehicle & { isActive: boolean }
 export type DeleteVerdict = 'ok' | 'not_allowed' | 'last_vehicle'
-
-const RANK: Record<AccessLevel, number> = { view: 0, log: 1, manage: 2, own: 3 }
-const MINIMUM: Record<Action, AccessLevel> = {
-  view: 'view', revealPlate: 'log', log: 'log', editAnyEntry: 'manage', manageCars: 'manage', manageAccess: 'manage',
-}
-
-export function can(level: AccessLevel, action: Action): boolean {
-  return RANK[level] >= RANK[MINIMUM[action]]
-}
-
-/** Log users edit only what they added; rows with no recorded adder are nobody's own. */
-export function canEditEntry(level: AccessLevel, userId: number, createdBy: number | null): boolean {
-  return can(level, 'editAnyEntry') || (can(level, 'log') && createdBy === userId)
-}
 
 /**
  * How one user sees another: the display name, or a masked email (n•••@example.com) when the name is

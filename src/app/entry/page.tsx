@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { loggableCars, pickerLabel, type AccessLevel } from '@/lib/garage/levels'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
@@ -7,7 +8,7 @@ import { calcDerived, fmt, fmtCurrency } from '@/lib/utils'
 import { Button, Chip, Field, Panel, dateInputCls, inputCls as baseInputCls } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
-interface Vehicle { id: number; name: string; isActive: boolean }
+interface Vehicle { id: number; name: string; isActive: boolean; level: AccessLevel; ownerLabel: string }
 
 export default function EntryPage() {
   const { data: session, status } = useSession()
@@ -30,7 +31,8 @@ export default function EntryPage() {
   useEffect(() => {
     fetch('/api/vehicles')
       .then(r => r.json())
-      .then((vs: Vehicle[]) => {
+      .then((all: Vehicle[]) => {
+        const vs = loggableCars(all)
         setVehicles(vs)
         const active = vs.find(v => v.isActive) ?? vs[0]
         if (active) setVehicleId(active.id)
@@ -98,7 +100,7 @@ export default function EntryPage() {
             <div role="radiogroup" aria-labelledby="vehicle-label" className="flex flex-wrap gap-2">
               {vehicles.map(v => (
                 <Chip key={v.id} role="radio" selected={vehicleId === v.id} onClick={() => setVehicleId(v.id)}>
-                  {v.name}
+                  {pickerLabel(v)}
                 </Chip>
               ))}
             </div>

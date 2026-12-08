@@ -5,6 +5,7 @@ import { asc, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
 import { forbidden, notFound } from '@/lib/admin/http'
 import { entryEditVerdict } from '@/lib/garage/access'
+import { listVehicleFillups } from '@/lib/garage/detail'
 import { recalcVehicleFillups, type DbOrTx } from '@/lib/recalc'
 
 async function findEditableFillup(id: number, userId: number) {
@@ -14,10 +15,6 @@ async function findEditableFillup(id: number, userId: number) {
     .from(fillups)
     .where(eq(fillups.id, id))
   return { verdict: row ? await entryEditVerdict(db, userId, row) : 'not_found' as const, row }
-}
-
-function vehicleFillups(vehicleId: number) {
-  return db.select().from(fillups).where(eq(fillups.vehicleId, vehicleId)).orderBy(asc(fillups.date))
 }
 
 // Lowest-odometer fill-up: recalc keeps its stored milesTravelled, so when a
@@ -76,7 +73,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     await recalcVehicleFillups(vehicleId, tx)
   })
 
-  return NextResponse.json({ fillups: await vehicleFillups(vehicleId) })
+  return NextResponse.json({ fillups: await listVehicleFillups(db, vehicleId) })
 }
 
 // DELETE /api/fillups/:id — returns the vehicle's recalculated fill-up list.
@@ -96,5 +93,5 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
     await recalcVehicleFillups(vehicleId, tx)
   })
 
-  return NextResponse.json({ fillups: await vehicleFillups(vehicleId) })
+  return NextResponse.json({ fillups: await listVehicleFillups(db, vehicleId) })
 }

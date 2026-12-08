@@ -1,10 +1,11 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import type { Fillup, Maintenance } from '@/db/schema'
+import type { Maintenance } from '@/db/schema'
 import type { VehicleWithActive } from '@/lib/garage/access'
+import type { Viewer } from '@/lib/garage/levels'
 import { FuelCharts } from './FuelCharts'
-import { FillupTable } from './FillupTable'
+import { FillupTable, type FillupRow } from './FillupTable'
 import { MaintenanceLog } from './MaintenanceLog'
 import { MpgMeter, Stat, buttonCls } from './ui'
 import { cn } from '@/lib/utils'
@@ -12,8 +13,9 @@ import { format, parseISO } from 'date-fns'
 
 interface Props {
   vehicle: VehicleWithActive
-  data: Fillup[]
-  serviceRecords: Maintenance[]
+  data: FillupRow[]
+  serviceRecords: (Maintenance & { addedBy?: string | null })[]
+  viewer: Viewer
 }
 
 type Tab = 'charts' | 'table' | 'service'
@@ -29,8 +31,8 @@ const EXPORTS = [
   { dataset: 'maintenance', label: 'Service' },
 ] as const
 
-export function VehicleDetail({ vehicle, data: initialData, serviceRecords }: Props) {
-  const [data, setData] = useState<Fillup[]>(initialData)
+export function VehicleDetail({ vehicle, data: initialData, serviceRecords, viewer }: Props) {
+  const [data, setData] = useState<FillupRow[]>(initialData)
   const [tab, setTab] = useState<Tab>('charts')
 
   const valid = (v: unknown) => { const n = Number(v); return v != null && v !== '' && !isNaN(n) && isFinite(n) && n > 0 }
@@ -134,8 +136,8 @@ export function VehicleDetail({ vehicle, data: initialData, serviceRecords }: Pr
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'charts'  && <FuelCharts data={data} chartHeight={260} />}
-        {tab === 'table'   && <FillupTable data={data} onChange={setData} />}
-        {tab === 'service' && <MaintenanceLog vehicle={vehicle} initialRecords={serviceRecords} currentOdo={currentOdo} />}
+        {tab === 'table'   && <FillupTable data={data} viewer={viewer} onChange={setData} />}
+        {tab === 'service' && <MaintenanceLog vehicle={vehicle} initialRecords={serviceRecords} currentOdo={currentOdo} viewer={viewer} />}
       </div>
     </div>
   )

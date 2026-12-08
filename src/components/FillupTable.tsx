@@ -1,23 +1,29 @@
 'use client'
 import { useState, useMemo } from 'react'
 import { format, parseISO } from 'date-fns'
-import { useSession } from 'next-auth/react'
 import type { Fillup } from '@/db/schema'
+import { canEditEntry, type Viewer } from '@/lib/garage/levels'
 import { fmt, fmtCurrency } from '@/lib/utils'
 import { Button, Field, dateInputCls, inputCls, labelCls } from './ui'
 import { cn } from '@/lib/utils'
 
+export type FillupRow = Fillup & { addedBy?: string | null }
+
 interface Props {
-  data: Fillup[]
+  data: FillupRow[]
+  viewer: Viewer
   /** Called with the vehicle's recalculated fill-ups after an edit or delete. */
-  onChange?: (rows: Fillup[]) => void
+  onChange?: (rows: FillupRow[]) => void
 }
 
 const PAGE_SIZE = 50
 
-export function FillupTable({ data, onChange }: Props) {
-  const { data: session }     = useSession()
-  const canEdit               = !!session && !!onChange
+// The table's actions column only appears when the viewer may change at least one row.
+const pageHasEditable = (rows: FillupRow[], viewer: Viewer) => rows.some(r => canEditEntry(viewer.level, viewer.userId, r.createdBy))
+
+export function FillupTable({ data, viewer, onChange }: Props) {
+  const canEditRow            = (row: FillupRow) => !!onChange && canEditEntry(viewer.level, viewer.userId, row.createdBy)
+  const canEdit               = !!onChange && pageHasEditable(data, viewer)
   const [page, setPage]       = useState(0)
   const [search, setSearch]   = useState('')
   const [editId, setEditId]   = useState<number | null>(null)
@@ -101,8 +107,9 @@ export function FillupTable({ data, onChange }: Props) {
                     <span>{fmt(row.gallons, 3)} gal</span>
                     <span>{fmtCurrency(row.dolPerGallon)}/gal</span>
                   </div>
+                  {viewer.shared && row.addedBy && <div className="mt-1 text-xs text-gray-500">Added by {row.addedBy}</div>}
                 </div>
-                {canEdit && <RowActions compact onEdit={() => startEdit(row.id)} onDelete={() => handleDelete(row.id)} />}
+                {canEditRow(row) && <RowActions compact onEdit={() => startEdit(row.id)} onDelete={() => handleDelete(row.id)} />}
               </div>
             )}
           </li>
@@ -134,6 +141,7 @@ export function FillupTable({ data, onChange }: Props) {
                 <tr key={row.id} className={rowCls}>
                   <td className="px-4 py-2.5 text-gray-200">
                     {row.date ? format(parseISO(row.date as string), 'MMM d, yyyy') : '—'}
+                    {viewer.shared && row.addedBy && <div className="text-xs text-gray-500">Added by {row.addedBy}</div>}
                   </td>
                   <Td>{Number(row.odometer).toLocaleString()}</Td>
                   <Td>{fmtCurrency(row.cost)}</Td>
@@ -143,7 +151,7 @@ export function FillupTable({ data, onChange }: Props) {
                   <Td>{fmt(row.milesPerGallon)}</Td>
                   {canEdit && (
                     <td className="px-4 py-1.5 text-right whitespace-nowrap">
-                      <RowActions onEdit={() => startEdit(row.id)} onDelete={() => handleDelete(row.id)} />
+                      {canEditRow(row) && <RowActions onEdit={() => startEdit(row.id)} onDelete={() => handleDelete(row.id)} />}
                     </td>
                   )}
                 </tr>

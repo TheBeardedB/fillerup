@@ -1,8 +1,8 @@
 'use client'
 import { useState } from 'react'
 import { format, parseISO, differenceInDays } from 'date-fns'
-import { useSession } from 'next-auth/react'
 import type { Maintenance, Vehicle } from '@/db/schema'
+import { can, canEditEntry, type Viewer } from '@/lib/garage/levels'
 import { Button, Chip, EmptyState, Field, Panel, dateInputCls, inputCls, labelCls } from './ui'
 import { RowActions } from './FillupTable'
 import { cn, relativeDays } from '@/lib/utils'
@@ -262,7 +262,8 @@ function RecordRow({
   onEdit,
   onDelete,
   canEdit,
-}: { record: Maintenance; onEdit: () => void; onDelete: () => Promise<void>; canEdit: boolean }) {
+  addedBy,
+}: { record: Maintenance; onEdit: () => void; onDelete: () => Promise<void>; canEdit: boolean; addedBy: string | null }) {
   const { label, color, bg, border } = TYPE_META[record.type as ServiceType]
   const details = parseDetails(record.details)
   const oil  = details as OilChangeDetails
@@ -295,6 +296,7 @@ function RecordRow({
         )}
         {detailText && <div className="font-condensed text-sm text-gray-300">{detailText}</div>}
         {record.notes && <div className="text-sm text-gray-400 italic">{record.notes}</div>}
+        {addedBy && <div className="text-xs text-gray-500">Added by {addedBy}</div>}
       </div>
       {canEdit && <RowActions compact onEdit={onEdit} onDelete={onDelete} />}
     </li>
@@ -306,14 +308,15 @@ export function MaintenanceLog({
   vehicle,
   initialRecords,
   currentOdo: fillupOdo,
+  viewer,
 }: {
   vehicle: Vehicle
-  initialRecords: Maintenance[]
+  initialRecords: (Maintenance & { addedBy?: string | null })[]
+  viewer: Viewer
   /** Latest fill-up odometer; falls back to the highest service odometer. */
   currentOdo: number | null
 }) {
-  const { data: session } = useSession()
-  const [records, setRecords] = useState<Maintenance[]>(initialRecords)
+  const [records, setRecords] = useState<(Maintenance & { addedBy?: string | null })[]>(initialRecords)
   const [showForm, setShowForm]   = useState(false)
   const [editRecord, setEditRecord] = useState<Maintenance | null>(null)
   const [error, setError] = useState('')
@@ -356,7 +359,7 @@ export function MaintenanceLog({
         <ServiceSummaryCard type="tire_change"   records={records} currentOdo={currentOdo} />
       </div>
 
-      {session && !showForm && !editRecord && (
+      {can(viewer.level, 'log') && !showForm && !editRecord && (
         <Button variant="secondary" size="lg" className="w-full border-dashed" onClick={() => setShowForm(true)}>
           + Log Service
         </Button>
@@ -384,7 +387,8 @@ export function MaintenanceLog({
               <RecordRow
                 key={r.id}
                 record={r}
-                canEdit={!!session}
+                canEdit={canEditEntry(viewer.level, viewer.userId, r.createdBy)}
+                addedBy={viewer.shared ? r.addedBy ?? null : null}
                 onEdit={() => { setEditRecord(r); setShowForm(false) }}
                 onDelete={() => handleDelete(r.id)}
               />
