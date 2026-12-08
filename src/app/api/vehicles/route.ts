@@ -4,7 +4,7 @@ import { vehicles, fillups } from '@/db/schema'
 import { inArray } from 'drizzle-orm'
 import { encryptPlate } from '@/lib/crypto'
 import { getCurrentUser } from '@/lib/current-user'
-import { forbidden, notFound } from '@/lib/admin/http'
+import { badRequest, forbidden, notFound } from '@/lib/admin/http'
 import { can, garageLevel, getActiveVehicleId, getOwnGarageId, listReachableVehicles, setActiveVehicle } from '@/lib/garage/access'
 
 export async function GET() {
@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
 
   // A manager may add a car to a garage they manage; by default it goes into the caller's own garage.
   const garageId = body.garageId == null ? await getOwnGarageId(db, user.id) : Number(body.garageId)
+  if (!Number.isInteger(garageId)) return badRequest('garageId must be a garage id')
   const level = await garageLevel(db, user.id, garageId)
   if (!level) return notFound()
   if (!can(level, 'manageCars')) return forbidden()

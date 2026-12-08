@@ -74,6 +74,16 @@ describe.skipIf(!url)('admin service', () => {
     }))
   })
 
+  it('listUsers counts cars in the user own garage, whoever added them', async () => {
+    const [g] = await db.insert(schema.garages).values({ ownerId: 1 }).returning()
+    const [dan] = await db.insert(schema.users).values({ name: 'Dan' }).returning()
+    await db.insert(schema.garages).values({ ownerId: dan.id })
+    await db.insert(schema.vehicles).values({ userId: dan.id, garageId: g.id, name: 'Added by Dan' })
+    const rows = await listUsers(db)
+    expect(rows.find((u: any) => u.id === 1)!.vehicleCount).toBe(1)
+    expect(rows.find((u: any) => u.id === dan.id)!.vehicleCount).toBe(0)
+  })
+
   it('setUserDisabled toggles disabled_at and keeps data', async () => {
     const [{ id }] = await db.insert(schema.users).values({ name: 'X' }).returning()
     const [g] = await db.insert(schema.garages).values({ ownerId: id }).returning()

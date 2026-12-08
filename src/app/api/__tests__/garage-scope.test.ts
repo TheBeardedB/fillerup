@@ -146,6 +146,7 @@ describe.skipIf(!url)('routes enforce garage access levels', () => {
     expect((await vehiclesRoute.POST(req({ name: 'Moped', garageId: ann.garageId }))).status).toBe(403)
     signIn(eve)
     expect((await vehiclesRoute.POST(req({ name: 'Moped', garageId: ann.garageId }))).status).toBe(404)
+    expect((await vehiclesRoute.POST(req({ name: 'Moped', garageId: 'abc' }))).status).toBe(400)
     const own = await (await vehiclesRoute.POST(req({ name: 'Moped' }))).json()
     expect(own.garageId).toBe(eve.garageId)
   })

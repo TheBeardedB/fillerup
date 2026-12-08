@@ -81,7 +81,8 @@ export async function listUsers(db: Db): Promise<AdminUser[]> {
     // refs unqualified inside sql``, which would bind "id" to the inner table.
     lastSignInAt: sql<Date | null>`(SELECT max(a.last_used_at) FROM accounts a WHERE a.user_id = "users"."id")`,
     providers: sql<string[] | null>`(SELECT array_agg(a.provider ORDER BY a.provider) FROM accounts a WHERE a.user_id = "users"."id")`,
-    vehicleCount: sql<number>`(SELECT count(*)::int FROM vehicles v WHERE v.user_id = "users"."id")`,
+    vehicleCount: sql<number>`(
+      SELECT count(*)::int FROM vehicles v JOIN garages g ON g.id = v.garage_id WHERE g.owner_id = "users"."id")`,
   }).from(users).orderBy(asc(users.id))
   return rows.map(r => ({
     ...r,
