@@ -53,6 +53,13 @@ describe.skipIf(!url)('garage overview', () => {
     expect(o.active).toEqual(expect.objectContaining({ id: van.id, level: 'own', fillupCount: 3, avgMpg: 25, milesSinceOilChange: 300 }))
   })
 
+  it('milesSinceOilChange is 0 when the oil change is past the last fill-up', async () => {
+    const van = await addCar(db, ann.garageId, ann.userId, 'Van')
+    await fill(van.id, 1000, 10, null)
+    await db.insert(schema.maintenance).values({ vehicleId: van.id, type: 'oil_change', date: '2026-11-05', odometer: '1100' })
+    expect((await getGarageOverview(db, ann.userId)).active).toEqual(expect.objectContaining({ milesSinceOilChange: 0 }))
+  })
+
   it('milesSinceOilChange is null without an oil change', async () => {
     const van = await addCar(db, ann.garageId, ann.userId, 'Van')
     await fill(van.id, 1000, 10, null)

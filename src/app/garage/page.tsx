@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { Button, EmptyState, Field, Panel, inputCls, labelCls } from '@/components/ui'
+import { Button, EmptyState, Field, Panel, buttonCls, inputCls, labelCls } from '@/components/ui'
 import { AccessPanel } from '@/components/garage/AccessPanel'
 import { ActiveCarCard, type ActiveCar } from '@/components/garage/ActiveCarCard'
 import { CarDetails, LevelChip, parseFilters, type GarageCar } from '@/components/garage/CarDetails'
@@ -309,8 +309,7 @@ export default function GaragePage() {
                 <CarDetails car={v} />
                 <div className="flex flex-wrap gap-2">
                   {canLog(v.level) && !isActive && <Button size="sm" variant="primary" onClick={() => setActive(v.id)}>Set as active</Button>}
-                  <Link href={`/garage/${v.id}`} className={cn('inline-flex items-center min-h-[44px] sm:min-h-[36px] px-3 rounded-lg border border-line',
-                    'font-condensed text-xs tracking-wider uppercase text-gray-300 hover:text-white hover:border-gray-500')}>
+                  <Link href={`/garage/${v.id}`} className={buttonCls('secondary', 'sm')}>
                     Full details
                   </Link>
                   {canManage(v.level) && <Button size="sm" onClick={() => startEdit(v)}>Edit</Button>}

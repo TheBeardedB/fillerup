@@ -1,17 +1,8 @@
 import Link from 'next/link'
-import { Panel, labelCls } from '@/components/ui'
+import { Panel, Stat, labelCls } from '@/components/ui'
 import { CarDetails, LevelChip, type GarageCar } from './CarDetails'
 
 export type ActiveCar = GarageCar & { avgMpg: number | null; milesSinceOilChange: number | null }
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex-1 rounded-xl border border-line px-3 py-2">
-      <div className={labelCls}>{label}</div>
-      <div className="font-display text-xl text-white">{value}</div>
-    </div>
-  )
-}
 
 /** The active car in full, above every garage, with the user's access level in the corner. */
 export function ActiveCarCard({ car }: { car: ActiveCar }) {
@@ -27,9 +18,10 @@ export function ActiveCarCard({ car }: { car: ActiveCar }) {
           <LevelChip level={car.level} />
         </div>
         <div className="flex gap-2 my-3">
-          <Stat label="Fill-ups" value={String(car.fillupCount)} />
-          <Stat label="Avg MPG" value={car.avgMpg == null ? '—' : car.avgMpg.toFixed(1)} />
-          <Stat label="Since oil" value={car.milesSinceOilChange == null ? '—' : `${car.milesSinceOilChange.toLocaleString()} mi`} />
+          <Stat className="flex-1" label="Fill-ups" value={car.fillupCount} />
+          <Stat className="flex-1" label="Avg MPG" value={car.avgMpg == null ? '—' : car.avgMpg.toFixed(1)} />
+          <Stat className="flex-1" label="Since oil" value={car.milesSinceOilChange == null ? '—' : car.milesSinceOilChange.toLocaleString()}
+            sub={car.milesSinceOilChange == null ? undefined : 'miles'} />
         </div>
         <CarDetails car={car} showFillupCount={false} />
       </Panel>

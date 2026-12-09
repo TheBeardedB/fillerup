@@ -30,7 +30,8 @@ async function carStats(db: Db, vehicleId: number): Promise<CarStats> {
     fillupCount: totals.fillupCount,
     avgMpg: gallons > 0 ? Number(totals.miles) / gallons : null,
     milesSinceOilChange: totals.lastOdometer != null && oilChange?.odometer != null
-      ? Number(totals.lastOdometer) - Number(oilChange.odometer)
+      // An oil change logged past the last fill-up means no miles since it yet, not negative miles.
+      ? Math.max(0, Number(totals.lastOdometer) - Number(oilChange.odometer))
       : null,
   }
 }
