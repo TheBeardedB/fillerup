@@ -41,10 +41,10 @@ describe.skipIf(!url)('garage sharing', () => {
     await share(db, ann.garageId, dan.userId, 'manage')
     await share(db, ann.garageId, cat.userId, 'manage')
     await share(db, ann.garageId, bob.userId, 'log')
-    expect(await grantAccess(db, dan.userId, ann.garageId, eve.userId, 'manage')).toBe('forbidden')
-    expect(await changeAccess(db, dan.userId, ann.garageId, bob.userId, 'manage')).toBe('forbidden')
-    expect(await changeAccess(db, dan.userId, ann.garageId, cat.userId, 'log')).toBe('forbidden')
-    expect(await removeAccess(db, dan.userId, ann.garageId, cat.userId)).toBe('forbidden')
+    expect(await grantAccess(db, dan.userId, ann.garageId, eve.userId, 'manage')).toBe('owner_only')
+    expect(await changeAccess(db, dan.userId, ann.garageId, bob.userId, 'manage')).toBe('owner_only')
+    expect(await changeAccess(db, dan.userId, ann.garageId, cat.userId, 'log')).toBe('owner_only')
+    expect(await removeAccess(db, dan.userId, ann.garageId, cat.userId)).toBe('owner_only')
     expect(await levels()).toEqual([['Bob', 'log'], ['Cat', 'manage'], ['Dan', 'manage']])
   })
 
@@ -57,8 +57,10 @@ describe.skipIf(!url)('garage sharing', () => {
     expect(await levels()).toEqual([['Bob', 'view'], ['Dan', 'manage']])
   })
 
-  it('owner changes and removes managers', async () => {
-    await share(db, ann.garageId, dan.userId, 'manage')
+  it('owner promotes, demotes and removes managers', async () => {
+    await share(db, ann.garageId, dan.userId, 'log')
+    expect(await changeAccess(db, ann.userId, ann.garageId, dan.userId, 'manage')).toBe('ok')
+    expect(await levels()).toEqual([['Dan', 'manage']])
     expect(await changeAccess(db, ann.userId, ann.garageId, dan.userId, 'log')).toBe('ok')
     expect(await removeAccess(db, ann.userId, ann.garageId, dan.userId)).toBe('ok')
     expect(await levels()).toEqual([])
@@ -68,9 +70,9 @@ describe.skipIf(!url)('garage sharing', () => {
     await share(db, ann.garageId, bob.userId, 'log')
     await share(db, ann.garageId, cat.userId, 'view')
     expect(await listAccess(db, bob.userId, ann.garageId)).toBeNull()
-    expect(await grantAccess(db, bob.userId, ann.garageId, eve.userId, 'view')).toBe('forbidden')
-    expect(await changeAccess(db, bob.userId, ann.garageId, cat.userId, 'log')).toBe('forbidden')
-    expect(await removeAccess(db, cat.userId, ann.garageId, bob.userId)).toBe('forbidden')
+    expect(await grantAccess(db, bob.userId, ann.garageId, eve.userId, 'view')).toBe('not_manager')
+    expect(await changeAccess(db, bob.userId, ann.garageId, cat.userId, 'log')).toBe('not_manager')
+    expect(await removeAccess(db, cat.userId, ann.garageId, bob.userId)).toBe('not_manager')
     expect(await grantAccess(db, eve.userId, ann.garageId, eve.userId, 'view')).toBe('not_found')
   })
 

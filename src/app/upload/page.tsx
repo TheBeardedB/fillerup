@@ -27,14 +27,17 @@ export default function UploadPage() {
 
   useEffect(() => {
     fetch('/api/vehicles')
-      .then(r => r.json())
+      .then(r => {
+        if (!r.ok) throw new Error()
+        return r.json()
+      })
       .then((all: Vehicle[]) => {
         const vs = loggableCars(all)
         setVehicles(vs)
         const active = vs.find(v => v.isActive) ?? vs[0]
         if (active) setVehicleId(active.id)
       })
-      .catch(() => {})
+      .catch(() => setError('Could not load your cars. Reload the page to try again.'))
   }, [])
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -145,7 +148,7 @@ export default function UploadPage() {
           </div>
         )}
 
-        <Button variant="primary" size="lg" onClick={handleUpload} disabled={!file || submitting} className="w-full">
+        <Button variant="primary" size="lg" onClick={handleUpload} disabled={!file || submitting || vehicleId == null} className="w-full">
           {submitting ? 'Importing…' : 'Import'}
         </Button>
       </Panel>

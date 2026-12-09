@@ -30,14 +30,20 @@ describe.skipIf(!url)('garage overview', () => {
   it('overview lists own garage and shared garages with levels', async () => {
     await addCar(db, ann.garageId, ann.userId, 'Van')
     await addCar(db, bob.garageId, bob.userId, 'Truck')
-    await share(db, bob.garageId, ann.userId, 'log')
     await share(db, zed.garageId, ann.userId, 'view')
+    await share(db, bob.garageId, ann.userId, 'log')
     await share(db, ann.garageId, zed.userId, 'view')
     const o = await getGarageOverview(db, ann.userId)
     expect(o.own).toEqual({ garageId: ann.garageId, accessCount: 1, cars: [expect.objectContaining({ name: 'Van', level: 'own', fillupCount: 0 })] })
     expect(o.shared.map(s => [s.ownerLabel, s.level, s.cars.map(c => c.name)])).toEqual([
       ['Bob', 'log', ['Truck']], ['Zed', 'view', []],
     ])
+  })
+
+  it('a user with no cars gets an empty overview', async () => {
+    expect(await getGarageOverview(db, ann.userId)).toEqual({
+      active: null, own: { garageId: ann.garageId, accessCount: 0, cars: [] }, shared: [],
+    })
   })
 
   it('active card carries stats', async () => {

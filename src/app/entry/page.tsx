@@ -30,14 +30,17 @@ export default function EntryPage() {
 
   useEffect(() => {
     fetch('/api/vehicles')
-      .then(r => r.json())
+      .then(r => {
+        if (!r.ok) throw new Error()
+        return r.json()
+      })
       .then((all: Vehicle[]) => {
         const vs = loggableCars(all)
         setVehicles(vs)
         const active = vs.find(v => v.isActive) ?? vs[0]
         if (active) setVehicleId(active.id)
       })
-      .catch(() => {})
+      .catch(() => setError('Could not load your cars. Reload the page to try again.'))
   }, [])
 
   useEffect(() => {
@@ -177,7 +180,7 @@ export default function EntryPage() {
         {error   && <p role="alert" className="text-sm text-red-400">{error}</p>}
         {success && <p role="status" className="font-condensed text-sm text-emerald-400 tracking-wider uppercase">Saved</p>}
 
-        <Button type="submit" variant="primary" size="lg" disabled={submitting} className="w-full">
+        <Button type="submit" variant="primary" size="lg" disabled={submitting || vehicleId == null} className="w-full">
           {submitting ? 'Saving…' : 'Save Fill-Up'}
         </Button>
       </form>

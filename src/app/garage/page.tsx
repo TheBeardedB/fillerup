@@ -8,6 +8,7 @@ import { AccessPanel } from '@/components/garage/AccessPanel'
 import { ActiveCarCard, type ActiveCar } from '@/components/garage/ActiveCarCard'
 import { CarDetails, LevelChip, parseFilters, type GarageCar } from '@/components/garage/CarDetails'
 import { cn } from '@/lib/utils'
+import { can } from '@/lib/garage/levels'
 
 interface OilFilter { brand: string; number: string }
 
@@ -17,8 +18,6 @@ interface Overview {
   shared: { garageId: number; ownerLabel: string; level: GarageCar['level']; cars: GarageCar[] }[]
 }
 
-const canManage = (level: GarageCar['level']) => level === 'own' || level === 'manage'
-const canLog = (level: GarageCar['level']) => level !== 'view'
 const NETWORK_ERROR = 'Could not reach the server. Check your connection and try again.'
 
 const emptyForm = {
@@ -252,7 +251,6 @@ export default function GaragePage() {
     setEditFilters(parseFilters(v.oilFilters))
   }
 
-  // One car as a compact row that opens in place to its details and the actions the user's level allows.
   function renderCar(v: GarageCar) {
     const isActive = overview?.active?.id === v.id
     const expanded = expandedId === v.id
@@ -308,12 +306,12 @@ export default function GaragePage() {
               <>
                 <CarDetails car={v} />
                 <div className="flex flex-wrap gap-2">
-                  {canLog(v.level) && !isActive && <Button size="sm" variant="primary" onClick={() => setActive(v.id)}>Set as active</Button>}
+                  {can(v.level, 'log') && !isActive && <Button size="sm" variant="primary" onClick={() => setActive(v.id)}>Set as active</Button>}
                   <Link href={`/garage/${v.id}`} className={buttonCls('secondary', 'sm')}>
                     Full details
                   </Link>
-                  {canManage(v.level) && <Button size="sm" onClick={() => startEdit(v)}>Edit</Button>}
-                  {canManage(v.level) && <Button size="sm" variant="destructive" onClick={() => setDeleteConfirm(v.id)}>Delete</Button>}
+                  {can(v.level, 'manageCars') && <Button size="sm" onClick={() => startEdit(v)}>Edit</Button>}
+                  {can(v.level, 'manageCars') && <Button size="sm" variant="destructive" onClick={() => setDeleteConfirm(v.id)}>Delete</Button>}
                 </div>
               </>
             )}
@@ -424,7 +422,7 @@ export default function GaragePage() {
                     </button>
                     {open && (
                       <div className="pb-3 space-y-3">
-                        {canManage(g.level) && (
+                        {can(g.level, 'manageAccess') && (
                           <div className="flex gap-2">
                             <Button size="sm" aria-expanded={accessFor === g.garageId}
                               onClick={() => setAccessFor(a => a === g.garageId ? null : g.garageId)}>Access</Button>

@@ -1,13 +1,13 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { db as appDb } from '@/db'
-import { fillups, garageAccess, garages, maintenance, users } from '@/db/schema'
-import { getActiveVehicleId, getOwnGarageId, listReachableVehicles, userLabel, type AccessLevel, type VehicleWithLevel } from './access'
+import { fillups, garageAccess, garages, maintenance, users, type GarageAccessLevel } from '@/db/schema'
+import { getActiveVehicleId, getOwnGarageId, listReachableVehicles, userLabel, type VehicleWithLevel } from './access'
 
 type Db = typeof appDb
 
 export type CarStats = { fillupCount: number; avgMpg: number | null; milesSinceOilChange: number | null }
 export type GarageCar = VehicleWithLevel & { fillupCount: number }
-export type SharedGarage = { garageId: number; ownerLabel: string; level: AccessLevel; cars: GarageCar[] }
+export type SharedGarage = { garageId: number; ownerLabel: string; level: GarageAccessLevel; cars: GarageCar[] }
 export type GarageOverview = {
   active: (VehicleWithLevel & CarStats) | null
   own: { garageId: number; accessCount: number; cars: GarageCar[] }

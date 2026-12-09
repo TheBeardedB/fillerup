@@ -30,7 +30,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const result = await grantAccess(db, user.id, garageId, body.userId, body.level)
   if (result === 'not_found') return notFound()
-  if (result === 'forbidden') return forbidden('Only the garage owner can give Manage access')
+  if (result === 'not_manager') return forbidden()
+  if (result === 'owner_only') return forbidden('Only the garage owner can give Manage access')
   if (result === 'not_grantable') return badRequest('That person already has access or cannot be added')
   return NextResponse.json({ ok: true }, { status: 201 })
 }

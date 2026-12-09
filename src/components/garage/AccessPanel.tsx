@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Button, inputCls, labelCls } from '@/components/ui'
 import { cn } from '@/lib/utils'
+import type { GarageAccessLevel as Level } from '@/db/schema'
+import type { AccessEntry } from '@/lib/garage/sharing'
 
-type Level = 'view' | 'log' | 'manage'
 interface AccessView {
-  access: { userId: number; label: string; level: Level; disabled: boolean }[]
+  access: AccessEntry[]
   grantable: { id: number; label: string }[]
 }
 
@@ -38,6 +39,7 @@ export function AccessPanel({ garageId, isOwner, onChange }: { garageId: number;
     }
   }
 
+  // load reads only garageId, so it is the one dependency.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [garageId])
 

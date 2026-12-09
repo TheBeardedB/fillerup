@@ -19,11 +19,11 @@ interface Props {
 const PAGE_SIZE = 50
 
 // The table's actions column only appears when the viewer may change at least one row.
-const pageHasEditable = (rows: FillupRow[], viewer: Viewer) => rows.some(r => canEditEntry(viewer.level, viewer.userId, r.createdBy))
+const anyRowEditable = (rows: FillupRow[], viewer: Viewer) => rows.some(r => canEditEntry(viewer.level, viewer.userId, r.createdBy))
 
 export function FillupTable({ data, viewer, onChange }: Props) {
   const canEditRow            = (row: FillupRow) => !!onChange && canEditEntry(viewer.level, viewer.userId, row.createdBy)
-  const canEdit               = !!onChange && pageHasEditable(data, viewer)
+  const canEdit               = !!onChange && anyRowEditable(data, viewer)
   const [page, setPage]       = useState(0)
   const [search, setSearch]   = useState('')
   const [editId, setEditId]   = useState<number | null>(null)

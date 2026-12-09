@@ -69,6 +69,21 @@ describe.skipIf(!url)('garage access routes', () => {
     expect((await accessRoute.POST(body({ userId: bob.userId, level: 'view' }), g(ann.garageId))).status).toBe(404)
   })
 
+  it('403 says why: below Manage, or only the owner may touch Manage', async () => {
+    await share(db, ann.garageId, bob.userId, 'log')
+    signIn(bob)
+    const belowManage = await accessRoute.POST(body({ userId: eve.userId, level: 'view' }), g(ann.garageId))
+    expect(belowManage.status).toBe(403)
+    expect((await belowManage.json()).error).not.toMatch(/owner/)
+    expect((await (await accessUserRoute.DELETE(bare('DELETE'), gu(ann.garageId, dan.userId))).json()).error).not.toMatch(/owner/)
+    signIn(dan)
+    const ownerOnly = await accessRoute.POST(body({ userId: eve.userId, level: 'manage' }), g(ann.garageId))
+    expect((await ownerOnly.json()).error).toMatch(/owner/)
+    const managerOnManager = await accessUserRoute.DELETE(bare('DELETE'), gu(ann.garageId, dan.userId))
+    expect(managerOnManager.status).toBe(403)
+    expect((await managerOnManager.json()).error).toMatch(/owner/)
+  })
+
   it('bad level or id is 400', async () => {
     signIn(ann)
     expect((await accessRoute.POST(body({ userId: bob.userId, level: 'own' }), g(ann.garageId))).status).toBe(400)

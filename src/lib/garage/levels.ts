@@ -17,7 +17,6 @@ export function canEditEntry(level: AccessLevel, userId: number, createdBy: numb
   return can(level, 'editAnyEntry') || (can(level, 'log') && createdBy === userId)
 }
 
-/** The cars a user may pick on the Log and Import pages. */
 export function loggableCars<T extends { level: AccessLevel }>(cars: T[]): T[] {
   return cars.filter(c => can(c.level, 'log'))
 }

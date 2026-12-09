@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
 import { forbidden, notFound } from '@/lib/admin/http'
 import { entryEditVerdict } from '@/lib/garage/access'
+import { getServiceRecord } from '@/lib/garage/detail'
 
 async function editVerdict(id: number, userId: number) {
   const [row] = await db.select({ vehicleId: maintenance.vehicleId, createdBy: maintenance.createdBy })
@@ -33,8 +34,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     ...(details  !== undefined && { details:  details  || null }),
   }).where(eq(maintenance.id, id))
 
-  const [updated] = await db.select().from(maintenance).where(eq(maintenance.id, id))
-  return NextResponse.json(updated)
+  return NextResponse.json(await getServiceRecord(db, id))
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {

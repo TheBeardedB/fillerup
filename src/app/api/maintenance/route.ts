@@ -5,6 +5,7 @@ import { asc, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
 import { forbidden } from '@/lib/admin/http'
 import { can, vehicleAccess } from '@/lib/garage/access'
+import { getServiceRecord } from '@/lib/garage/detail'
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser()
@@ -50,5 +51,5 @@ export async function POST(req: NextRequest) {
     details:  details  || null,
   }).returning()
 
-  return NextResponse.json(row, { status: 201 })
+  return NextResponse.json(await getServiceRecord(db, row.id), { status: 201 })
 }

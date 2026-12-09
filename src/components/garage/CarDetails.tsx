@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AccessLevel } from '@/lib/garage/access'
+import { can, type AccessLevel } from '@/lib/garage/levels'
 
 export type GarageCar = {
   id: number
@@ -26,7 +26,14 @@ interface OilFilter { brand: string; number: string }
 
 export function parseFilters(json: string | null): OilFilter[] {
   if (!json) return []
-  try { return JSON.parse(json) } catch { return [] }
+  try {
+    const parsed: unknown = JSON.parse(json)
+    return Array.isArray(parsed)
+      ? parsed.filter((f): f is OilFilter => typeof f?.brand === 'string' && typeof f?.number === 'string')
+      : []
+  } catch {
+    return []
+  }
 }
 
 const LEVEL_LABEL: Record<AccessLevel, string> = { own: 'Own', manage: 'Manage', log: 'Log', view: 'View' }
@@ -39,18 +46,23 @@ export function LevelChip({ level }: { level: AccessLevel }) {
   )
 }
 
-/** A car's descriptive details: model line, specs, oil filter, counts and the license plate (revealed on request, Log and up). */
+/** A car's descriptive details: model line, specs, oil filter, fill-up count, purchase odometer and the license plate (revealed on request, Log and up). */
 export function CarDetails({ car, showFillupCount = true }: { car: GarageCar; showFillupCount?: boolean }) {
   const [plate, setPlate] = useState<string | null>(null)
   const [revealing, setRevealing] = useState(false)
+  const [plateError, setPlateError] = useState(false)
   const filters = parseFilters(car.oilFilters)
 
   async function togglePlate() {
     if (plate) { setPlate(null); return }
     setRevealing(true)
+    setPlateError(false)
     try {
       const res = await fetch(`/api/vehicles/${car.id}/license-plate`)
-      if (res.ok) setPlate((await res.json()).plate)
+      if (!res.ok) throw new Error()
+      setPlate((await res.json()).plate)
+    } catch {
+      setPlateError(true)
     } finally {
       setRevealing(false)
     }
@@ -78,7 +90,7 @@ export function CarDetails({ car, showFillupCount = true }: { car: GarageCar; sh
         {showFillupCount && <span>{car.fillupCount} fill-up{car.fillupCount !== 1 ? 's' : ''}</span>}
         {car.initialMileage != null && <span>Odometer at purchase: {car.initialMileage.toLocaleString()} mi</span>}
       </div>
-      {car.licensePlate && car.level !== 'view' && (
+      {car.licensePlate && can(car.level, 'revealPlate') && (
         <div className="mt-2 flex items-center gap-1 font-condensed text-sm text-gray-400">
           <span>Plate</span>
           {plate ? <span className="text-gray-200">{plate}</span> : <span aria-hidden="true">••• ••••</span>}
@@ -90,6 +102,7 @@ export function CarDetails({ car, showFillupCount = true }: { car: GarageCar; sh
           >
             {revealing ? '…' : <EyeIcon open={!!plate} />}
           </button>
+          {plateError && <span role="alert" className="text-red-400">Could not show the plate. Try again.</span>}
         </div>
       )}
     </div>

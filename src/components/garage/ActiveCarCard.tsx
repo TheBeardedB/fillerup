@@ -4,7 +4,7 @@ import { CarDetails, LevelChip, type GarageCar } from './CarDetails'
 
 export type ActiveCar = GarageCar & { avgMpg: number | null; milesSinceOilChange: number | null }
 
-/** The active car in full, above every garage, with the user's access level in the corner. */
+/** The active car with its stats and the user's access level. */
 export function ActiveCarCard({ car }: { car: ActiveCar }) {
   return (
     <section aria-labelledby="active-vehicle">
@@ -23,6 +23,7 @@ export function ActiveCarCard({ car }: { car: ActiveCar }) {
           <Stat className="flex-1" label="Since oil" value={car.milesSinceOilChange == null ? '—' : car.milesSinceOilChange.toLocaleString()}
             sub={car.milesSinceOilChange == null ? undefined : 'miles'} />
         </div>
+        {/* Kept outside the name link so revealing the plate does not navigate. */}
         <CarDetails car={car} showFillupCount={false} />
       </Panel>
     </section>

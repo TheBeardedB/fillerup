@@ -94,6 +94,15 @@ describe.skipIf(!url)('routes enforce garage access levels', () => {
     expect((await maintenanceIdRoute.DELETE(req(null, 'DELETE'), id(created.id))).status).toBe(200)
   })
 
+  it('saved service records come back with who added them', async () => {
+    signIn(bob)
+    const created = await (await maintenanceRoute.POST(req({ vehicleId: van.id, type: 'oil_change', date: '2026-11-03' }))).json()
+    expect(created.addedBy).toBe('Bob')
+    signIn(ann)
+    const updated = await (await maintenanceIdRoute.PATCH(req({ notes: 'x' }, 'PATCH'), id(created.id))).json()
+    expect(updated).toEqual(expect.objectContaining({ notes: 'x', addedBy: 'Bob' }))
+  })
+
   it('manager edits any entry and car details; log user cannot edit cars', async () => {
     const annsFillup = await addFillup(db, van.id, ann.userId)
     signIn(dan)

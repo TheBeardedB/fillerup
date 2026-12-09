@@ -17,12 +17,24 @@ export async function listVehicleFillups(db: Db, vehicleId: number): Promise<Fil
   return rows.map(r => ({ ...r.fillup, addedBy: r.fillup.createdBy == null ? null : r.addedBy }))
 }
 
-export async function listVehicleService(db: Db, vehicleId: number): Promise<ServiceWithAuthor[]> {
-  const rows = await db.select({ record: maintenance, addedBy: userLabel }).from(maintenance)
+function selectServiceWithAuthor(db: Db) {
+  return db.select({ record: maintenance, addedBy: userLabel }).from(maintenance)
     .leftJoin(users, eq(users.id, maintenance.createdBy))
+}
+
+const withServiceAuthor = (r: { record: Maintenance; addedBy: string | null }): ServiceWithAuthor =>
+  ({ ...r.record, addedBy: r.record.createdBy == null ? null : r.addedBy })
+
+export async function listVehicleService(db: Db, vehicleId: number): Promise<ServiceWithAuthor[]> {
+  const rows = await selectServiceWithAuthor(db)
     .where(eq(maintenance.vehicleId, vehicleId))
     .orderBy(asc(maintenance.date), asc(maintenance.id))
-  return rows.map(r => ({ ...r.record, addedBy: r.record.createdBy == null ? null : r.addedBy }))
+  return rows.map(withServiceAuthor)
+}
+
+export async function getServiceRecord(db: Db, id: number): Promise<ServiceWithAuthor | null> {
+  const [row] = await selectServiceWithAuthor(db).where(eq(maintenance.id, id))
+  return row ? withServiceAuthor(row) : null
 }
 
 /** Whether anyone besides the owner can use the garage; entry authors are only worth showing then. */

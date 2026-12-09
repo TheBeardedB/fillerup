@@ -6,12 +6,11 @@ import { can, garageLevel, userLabel } from './access'
 type Db = typeof appDb
 
 export type AccessEntry = { userId: number; label: string; level: GarageAccessLevel; disabled: boolean }
-type Change = 'ok' | 'not_found' | 'forbidden'
+export type Change = 'ok' | 'not_found' | 'not_manager' | 'owner_only'
 
 export const isAccessLevel = (value: unknown): value is GarageAccessLevel =>
   (garageAccessLevelEnum.enumValues as readonly unknown[]).includes(value)
 
-/** Managers handle View and Log users; only the owner grants Manage or touches a manager. */
 async function actorRights(db: Db, actorId: number, garageId: number) {
   const level = await garageLevel(db, actorId, garageId)
   return { reachable: level !== null, manages: level !== null && can(level, 'manageAccess'), owns: level === 'own' }
@@ -47,12 +46,15 @@ export async function listGrantableUsers(db: Db, actorId: number, garageId: numb
     .orderBy(sql`lower(${userLabel})`, asc(users.id))
 }
 
+// Managers handle View and Log users; only the owner grants Manage or touches a manager.
+
 export async function grantAccess(
   db: Db, actorId: number, garageId: number, userId: number, level: GarageAccessLevel,
 ): Promise<Change | 'not_grantable'> {
   const actor = await actorRights(db, actorId, garageId)
   if (!actor.reachable) return 'not_found'
-  if (!actor.manages || (level === 'manage' && !actor.owns)) return 'forbidden'
+  if (!actor.manages) return 'not_manager'
+  if (level === 'manage' && !actor.owns) return 'owner_only'
   const [grantable] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, userId), grantableTo(db, garageId)))
   if (!grantable) return 'not_grantable'
   const inserted = await db.insert(garageAccess).values({ garageId, userId, level, grantedBy: actorId })
@@ -63,10 +65,10 @@ export async function grantAccess(
 export async function changeAccess(db: Db, actorId: number, garageId: number, userId: number, level: GarageAccessLevel): Promise<Change> {
   const actor = await actorRights(db, actorId, garageId)
   if (!actor.reachable) return 'not_found'
-  if (!actor.manages) return 'forbidden'
+  if (!actor.manages) return 'not_manager'
   const current = await currentLevel(db, garageId, userId)
   if (!current) return 'not_found'
-  if ((current === 'manage' || level === 'manage') && !actor.owns) return 'forbidden'
+  if ((current === 'manage' || level === 'manage') && !actor.owns) return 'owner_only'
   await db.update(garageAccess).set({ level })
     .where(and(eq(garageAccess.garageId, garageId), eq(garageAccess.userId, userId)))
   return 'ok'
@@ -75,10 +77,10 @@ export async function changeAccess(db: Db, actorId: number, garageId: number, us
 export async function removeAccess(db: Db, actorId: number, garageId: number, userId: number): Promise<Change> {
   const actor = await actorRights(db, actorId, garageId)
   if (!actor.reachable) return 'not_found'
-  if (!actor.manages) return 'forbidden'
+  if (!actor.manages) return 'not_manager'
   const current = await currentLevel(db, garageId, userId)
   if (!current) return 'not_found'
-  if (current === 'manage' && !actor.owns) return 'forbidden'
+  if (current === 'manage' && !actor.owns) return 'owner_only'
   await db.delete(garageAccess).where(and(eq(garageAccess.garageId, garageId), eq(garageAccess.userId, userId)))
   return 'ok'
 }
