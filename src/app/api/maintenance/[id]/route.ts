@@ -34,7 +34,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     ...(details  !== undefined && { details:  details  || null }),
   }).where(eq(maintenance.id, id))
 
-  return NextResponse.json(await getServiceRecord(db, id))
+  const updated = await getServiceRecord(db, id)
+  return updated ? NextResponse.json(updated) : notFound()
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {

@@ -5,6 +5,7 @@ import type { Maintenance, Vehicle } from '@/db/schema'
 import { can, canEditEntry, type Viewer } from '@/lib/garage/levels'
 import { Button, Chip, EmptyState, Field, Panel, dateInputCls, inputCls, labelCls } from './ui'
 import { RowActions } from './FillupTable'
+import { parseFilters } from './garage/CarDetails'
 import { cn, relativeDays } from '@/lib/utils'
 
 type ServiceType = 'oil_change' | 'tire_rotation' | 'tire_change'
@@ -12,8 +13,6 @@ type ServiceType = 'oil_change' | 'tire_rotation' | 'tire_change'
 interface OilChangeDetails  { oilType?: string; filterBrand?: string; filterNumber?: string }
 interface TireChangeDetails { tireBrand?: string; tireSize?: string; position?: string }
 type Details = OilChangeDetails | TireChangeDetails | Record<string, never>
-
-interface OilFilter { brand: string; number: string }
 
 const TYPE_META: Record<ServiceType, { label: string; color: string; bg: string; border: string }> = {
   oil_change:    { label: 'Oil Change',    color: 'text-amber-400',  bg: 'bg-amber-900/20',  border: 'border-amber-900/40' },
@@ -34,11 +33,6 @@ const TIRE_POSITIONS: { value: string; label: string }[] = [
 function parseDetails(json: string | null): Details {
   if (!json) return {}
   try { return JSON.parse(json) } catch { return {} }
-}
-
-function parseFilters(json: string | null): OilFilter[] {
-  if (!json) return []
-  try { return JSON.parse(json) } catch { return [] }
 }
 
 function daysAgo(dateStr: string) {

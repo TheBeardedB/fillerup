@@ -6,7 +6,7 @@ import { changeAccess, isAccessLevel, removeAccess, type Change } from '@/lib/ga
 
 type Params = { params: { id: string; userId: string } }
 
-function respond(result: Change) {
+function respond(result: Change): NextResponse {
   switch (result) {
     case 'ok': return NextResponse.json({ ok: true })
     case 'not_found': return notFound()
