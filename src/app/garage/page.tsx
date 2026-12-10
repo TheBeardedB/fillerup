@@ -366,7 +366,7 @@ export default function GaragePage() {
 
       {pageError && <p role="alert" className="text-sm text-red-400">{pageError}</p>}
 
-      {overview?.active && <ActiveCarCard car={overview.active} />}
+      {overview?.active && <ActiveCarCard key={overview.active.id} car={overview.active} />}
 
       {overview && overview.own.cars.length === 0 && overview.shared.length === 0 && !showAdd && (
         <EmptyState

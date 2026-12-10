@@ -1,20 +1,19 @@
 'use client'
 import { useState, useEffect } from 'react'
-import { loggableCars, pickerLabel, type AccessLevel } from '@/lib/garage/levels'
+import { pickerLabel } from '@/lib/garage/levels'
+import { NoLoggableCar } from '@/components/garage/NoLoggableCar'
+import { useLoggableCars } from '@/components/garage/useLoggableCars'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Papa from 'papaparse'
 import { Button, Chip, Panel, labelCls } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
-interface Vehicle { id: number; name: string; isActive: boolean; level: AccessLevel; ownerLabel: string }
-
 export default function UploadPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
 
-  const [vehicles, setVehicles]   = useState<Vehicle[]>([])
-  const [vehicleId, setVehicleId] = useState<number | null>(null)
+  const { vehicles, noCars, vehicleId, setVehicleId, loadError } = useLoggableCars()
   const [file, setFile]           = useState<File | null>(null)
   const [preview, setPreview]     = useState<string[][]>([])
   const [submitting, setSubmitting] = useState(false)
@@ -24,21 +23,6 @@ export default function UploadPage() {
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
   }, [status, router])
-
-  useEffect(() => {
-    fetch('/api/vehicles')
-      .then(r => {
-        if (!r.ok) throw new Error()
-        return r.json()
-      })
-      .then((all: Vehicle[]) => {
-        const vs = loggableCars(all)
-        setVehicles(vs)
-        const active = vs.find(v => v.isActive) ?? vs[0]
-        if (active) setVehicleId(active.id)
-      })
-      .catch(() => setError('Could not load your cars. Reload the page to try again.'))
-  }, [])
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
@@ -89,6 +73,7 @@ export default function UploadPage() {
         </p>
       </div>
 
+      {noCars ? <NoLoggableCar /> : (
       <Panel className="p-5 sm:p-6 space-y-5">
         {vehicles.length > 1 && (
           <div className="space-y-1.5">
@@ -136,6 +121,7 @@ export default function UploadPage() {
           </div>
         )}
 
+        {loadError && <p role="alert" className="text-sm text-red-400">{loadError}</p>}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
         {result && (
           <div role="status" className="bg-emerald-900/20 border border-emerald-900/60 rounded-xl p-4 text-sm">
@@ -152,6 +138,7 @@ export default function UploadPage() {
           {submitting ? 'Importing…' : 'Import'}
         </Button>
       </Panel>
+      )}
     </div>
   )
 }

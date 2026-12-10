@@ -3,7 +3,7 @@ import { db } from '@/db'
 import { maintenance } from '@/db/schema'
 import { asc, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/current-user'
-import { forbidden } from '@/lib/admin/http'
+import { forbidden, notFound } from '@/lib/admin/http'
 import { can, vehicleAccess } from '@/lib/garage/access'
 import { getServiceRecord } from '@/lib/garage/detail'
 
@@ -51,5 +51,6 @@ export async function POST(req: NextRequest) {
     details:  details  || null,
   }).returning()
 
-  return NextResponse.json(await getServiceRecord(db, row.id), { status: 201 })
+  const saved = await getServiceRecord(db, row.id)
+  return saved ? NextResponse.json(saved, { status: 201 }) : notFound()
 }

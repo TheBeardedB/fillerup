@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect } from 'react'
-import { loggableCars, pickerLabel, type AccessLevel } from '@/lib/garage/levels'
+import { pickerLabel } from '@/lib/garage/levels'
+import { NoLoggableCar } from '@/components/garage/NoLoggableCar'
+import { useLoggableCars } from '@/components/garage/useLoggableCars'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
@@ -8,16 +10,13 @@ import { calcDerived, fmt, fmtCurrency } from '@/lib/utils'
 import { Button, Chip, Field, Panel, dateInputCls, inputCls as baseInputCls } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
-interface Vehicle { id: number; name: string; isActive: boolean; level: AccessLevel; ownerLabel: string }
-
 export default function EntryPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
 
   const today = format(new Date(), 'yyyy-MM-dd')
 
-  const [vehicles, setVehicles]     = useState<Vehicle[]>([])
-  const [vehicleId, setVehicleId]   = useState<number | null>(null)
+  const { vehicles, noCars, vehicleId, setVehicleId, loadError } = useLoggableCars()
   const [form, setForm]             = useState({ date: today, odometer: '', cost: '', gallons: '' })
   const [prevOdo, setPrevOdo]       = useState<number | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -27,21 +26,6 @@ export default function EntryPage() {
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
   }, [status, router])
-
-  useEffect(() => {
-    fetch('/api/vehicles')
-      .then(r => {
-        if (!r.ok) throw new Error()
-        return r.json()
-      })
-      .then((all: Vehicle[]) => {
-        const vs = loggableCars(all)
-        setVehicles(vs)
-        const active = vs.find(v => v.isActive) ?? vs[0]
-        if (active) setVehicleId(active.id)
-      })
-      .catch(() => setError('Could not load your cars. Reload the page to try again.'))
-  }, [])
 
   useEffect(() => {
     const url = vehicleId != null
@@ -93,6 +77,7 @@ export default function EntryPage() {
         <h1 className="font-display text-5xl tracking-wide text-white">LOG FILL-UP</h1>
       </div>
 
+      {noCars ? <NoLoggableCar /> : (
       <Panel className="relative overflow-hidden p-5 sm:p-6">
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-red-600/50 to-transparent" />
@@ -177,6 +162,7 @@ export default function EntryPage() {
           </div>
         )}
 
+        {loadError && <p role="alert" className="text-sm text-red-400">{loadError}</p>}
         {error   && <p role="alert" className="text-sm text-red-400">{error}</p>}
         {success && <p role="status" className="font-condensed text-sm text-emerald-400 tracking-wider uppercase">Saved</p>}
 
@@ -185,6 +171,7 @@ export default function EntryPage() {
         </Button>
       </form>
       </Panel>
+      )}
     </div>
   )
 }
