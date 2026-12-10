@@ -19,6 +19,8 @@ Fillerup is a fuel economy and maintenance tracker. The design goal is always ma
 - If `src/app/icon.svg` changes, regenerate the PNG icons from it.
 - Set `TEST_DATABASE_URL` to a throwaway Postgres to run the DB-backed suites. Without it they skip.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before a push. CI runs them, then `npm run build`.
+- Never push to `main`. A push to `main` deploys to production, and CI runs only on pull requests.
+- Before a push, run `git rev-parse --abbrev-ref @{u}`. If a feature branch prints `origin/main`, run `git branch --unset-upstream`.
 
 ## Tools
 
