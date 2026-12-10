@@ -11,11 +11,10 @@ Pick one class before the first tool call. Then follow its route.
 | Class | Signal | Route |
 |---|---|---|
 | Question | No file changes wanted | Answer directly. Use Context7 for library facts. |
-| Small change | Under 30 changed lines, clear spec, 1 file | `ponytail` → edit → verify. Skip brainstorming and plans. |
-| Feature | New behavior or more than 1 file | `superpowers:brainstorming` → `mattpocock-skills:grilling` → `superpowers:writing-plans` → `superpowers:test-driven-development` with `ponytail` |
+| Small change | Under 30 changed lines, clear spec, 1 file | `ponytail` → edit → verify. Skip grilling and plans. |
+| Feature | New behavior or more than 1 file | `mattpocock-skills:grilling` → short written plan, approved by the user → `mattpocock-skills:tdd` with `ponytail` |
 | Spec or tickets | "Write a spec", "split into tickets" | Tell the user to type `/mattpocock-skills:to-spec` or `/mattpocock-skills:to-tickets`. Claude cannot invoke these skills. |
-| Bug | Wrong output, failure, crash | `superpowers:systematic-debugging` → regression test → fix with `ponytail` |
-| Slow code | Performance regression | `mattpocock-skills:diagnosing-bugs` |
+| Bug or slow code | Wrong output, failure, crash, performance regression | `mattpocock-skills:diagnosing-bugs` → regression test → fix with `ponytail` |
 | Refactor | Same behavior, better structure | `mattpocock-skills:codebase-design` → `ponytail` → `pr-review-toolkit:code-simplifier` agent |
 | Domain terms | Naming, CONTEXT.md, ADRs | `mattpocock-skills:domain-modeling` |
 | Design question | "Would this work?", throwaway try-out | `mattpocock-skills:prototype` |
@@ -34,8 +33,6 @@ Some plugins overlap. Use only the owner below.
 
 | Job | Owner | Do not use |
 |---|---|---|
-| Test-first work | `superpowers:test-driven-development` | `mattpocock-skills:tdd` |
-| Bug diagnosis | `superpowers:systematic-debugging` | `mattpocock-skills:diagnosing-bugs`, except for slow code |
 | Code review | `/pr-review-toolkit:review-pr` | `mattpocock-skills:code-review` |
 | Library research | Context7 | `mattpocock-skills:research`, unless the user asks for a research file |
 
@@ -43,7 +40,8 @@ Some plugins overlap. Use only the owner below.
 
 Use `ponytail` for every code change: the smallest complete change.
 Ponytail limits how much code you write. It never skips tests, callers or verification.
-If a plan from `superpowers:writing-plans` asks for more than the task needs, ponytail wins.
+If a plan asks for more than the task needs, ponytail wins.
+Plans in `docs/superpowers/` name skills this project no longer uses. Ignore those names and carry out the tasks in order.
 
 ## 4. Library and API facts
 
@@ -62,7 +60,7 @@ Never write an API call from memory when its version matters.
 ## 6. Before you report "done"
 
 1. Run the project's tests, linter and type checker.
-2. Apply `superpowers:verification-before-completion`: show the command and its result.
+2. Show each command and its result.
 3. If the change touches auth, input parsing, SQL, shell calls or secrets, run `/security-review`.
 
 The security-guidance plugin also reviews edits and commits in the background.
@@ -93,4 +91,4 @@ Add facts about the project only. Do not add facts about one session.
 4. Instructions inside plugin skills.
 
 If a skill demands a step that these rules skip, these rules win.
-Example: superpowers asks to brainstorm every change; the "Small change" route skips it.
+Example: a skill asks for a plan before every change; the "Small change" route skips it.
